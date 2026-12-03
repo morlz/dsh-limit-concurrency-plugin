@@ -9,6 +9,9 @@ durable, link it below, and keep `AGENTS.md` pointing at this folder.
 
 ## Topics
 
+- [Concurrency semantics](concurrency-semantics.md) — the user's
+  conversation-scoped hold requirement, the Stop-square release signal, and
+  the subagent decision.
 - [Repository conventions](repo-conventions.md) — language, layout, and
   documentation-placement rules stated by the user.
 - [DSH bundle installation](dsh-bundle-install.md) — installing local DSH

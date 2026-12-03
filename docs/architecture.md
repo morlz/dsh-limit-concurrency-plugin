@@ -15,23 +15,39 @@
 
 ## Runtime design
 
-The plugin registers one waterfall listener on the `llm/stream` event of
-the DSH LLM runtime. Every streaming model call resolves the semaphore for
-its provider route, acquires a permit when stream iteration begins, and
-releases it in a `finally` block, so the permit returns on every completion
-path: settle, throw, abort, or early consumer close.
+The plugin registers one waterfall listener on the `llm/stream` event and
+subscribes to the session lifecycle events `api-session/status` (a
+conversation's turn starting/ending — the chat Stop-square signal) and
+`api-session/removed`. A running conversation keeps one permit per provider
+for its whole turn — across tool calls and between model requests — so its
+prompt cache stays warm and conversations never interleave; the permit
+transfers to the longest-waiting conversation when the turn ends. Requests
+belonging to no running conversation keep plain per-request permits.
 
 - `bundle/src/lib/semaphore.ts` — `ProviderSemaphore` is a FIFO counting
-  semaphore: `active` holders plus a queue of `{ resolve, reject, settled }`
-  waiters. `release()` decrements `active` and grants the slot to the
-  longest-waiting queued caller, incrementing `active` synchronously so the
-  limit invariant holds the moment the grant resolves. `#cancel()` removes a
-  waiter cancelled by its abort signal; the synchronous `settled` guard wins
-  the race against a queued microtask grant, and the rejection is deferred
-  one macrotask so it never runs inside abort-event dispatch.
-- `bundle/src/lib/stream.ts` — thin waterfall bridge binding one `llm/stream`
-  call to a provider permit; kept separate from the semaphore so the
-  domain logic stays free of Cordis types.
+  semaphore: `active` holders (labeled) plus a queue of
+  `{ resolve, reject, settled, label }` waiters. `release()` decrements
+  `active` and grants the slot to the longest-waiting queued caller,
+  incrementing `active` synchronously so the limit invariant holds the
+  moment the grant resolves. `#cancel()` removes a waiter cancelled by its
+  abort signal; the synchronous `settled` guard wins the race against a
+  queued microtask grant, and the rejection is deferred one macrotask so it
+  never runs inside abort-event dispatch. `stats()` exposes holder and
+  waiter labels for the live UI.
+- `bundle/src/lib/holds.ts` — the conversation-hold tracker between the
+  waterfall and the semaphores. Loop-built requests carry `sessionId`; the
+  first request of a running session reserves the provider permit and later
+  concurrent requests of the same session join the same hold (refcounted,
+  sharing the leader's grant promise). `markStatus(id, false)` releases
+  quiet holds and drains busy ones; `markGone(id)` covers disposed
+  sessions; failed leader acquires discard the hold so joined streams
+  re-elect a leader instead of deadlocking.
+- `bundle/src/lib/stream.ts` — thin waterfall bridge: enters the hold
+  tracker with the request's provider, session, and abort signal, and runs
+  the rest of the waterfall inside the reservation.
+- `bundle/src/lib/host-events.d.ts` — compile-time module augmentation
+  typing the two Host session events (the app's declaring packages are not
+  plugin dependencies).
 - `bundle/src/lib/remote-spec.ts` — the shared Typert Remote contribution:
   `getLimits`, `saveLimits`, and `stats` endpoints with strict Zod codecs,
   mounted by the Client via `ctx.remote.$mount()`.
@@ -42,20 +58,27 @@ path: settle, throw, abort, or early consumer close.
   the plugin's own fiber entry.
 - `bundle/src/lib/client/page.ts` — the Settings → LLM concurrency React
   page: limit form with per-provider rows, client-side validation, save
-  through the captured `remote.saveLimits()` handle, and a live
-  running/queued table from `stats()`. Rendered through the `safety.ts`
-  guard so a render error or slow Remote never paints a blank Settings pane.
+  through the captured `remote.saveLimits()` handle, and a live table of
+  held permits, queue depth, and holding/waiting conversation labels from
+  `stats()`. Rendered through the `safety.ts` guard so a render error or
+  slow Remote never paints a blank Settings pane.
 - `bundle/src/lib/client/safety.ts` — defensive helpers: `resetScrollAncestor`
   (zeroes the nearest scroll ancestor on mount so the Settings shell's retained
   scroll offset never parks a short page out of view), `withTimeout` (a hung
   Remote resolves to a visible error instead of a stuck loading state), and
   `createRenderGuard` (a React error boundary that prints render failures as
   text instead of letting the slot renderer swallow them into a blank pane).
+- `bundle/src/lib/test-runner.ts` — one child process per assertion case:
+  the parent imports suites only to enumerate names; the `--only` child
+  runs the chosen case, fails on a rejected case, and fails on a case that
+  never settles before the event loop drains (a hung await would otherwise
+  exit zero as a vacuous pass).
 - `bundle/src/index.ts` — `apply()` builds the `createSemaphoreRegistry`
   from volatile config references (read through getters on every route
-  access), registers the stream listener and the Remote service inside a
-  named `ctx.effect` scope, and opts the plugin out of generated Settings
-  forms via `settings.configure({ auto: false }, ctx.fiber)`.
+  access), wraps it in the hold tracker, registers the stream listener, the
+  session lifecycle subscriptions, and the Remote service inside a named
+  `ctx.effect` scope, and opts the plugin out of generated Settings forms
+  via `settings.configure({ auto: false }, ctx.fiber)`.
   `inject: ['llm', 'configEditor']` declares the required services.
 - `bundle/src/client.ts` — Client entry: mounts the Remote contribution,
   captures the namespace with the inject-free `ctx.get('remote.llmConcurrency')`
@@ -68,7 +91,8 @@ path: settle, throw, abort, or early consumer close.
 ## Scope and lifetime
 
 - One semaphore per provider route, created lazily, shared by all sessions
-  and subagents of the Host process.
+  and subagents of the Host process; one conversation hold per
+  (provider, session) pair on top.
 - `defaultLimit` and `providers` are `.volatile()` schema fields: a UI save
   commits new values into the running references without restarting the
   plugin fiber, and the registry rebinds each route's limit on next

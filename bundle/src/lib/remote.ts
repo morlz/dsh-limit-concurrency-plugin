@@ -94,8 +94,8 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
   }
 
   /**
-   * Read live per-provider permit counts.
-   * @returns running and queued counts per provider route.
+   * Read live per-provider concurrency.
+   * @returns held permits, queue depth, and labels per provider route.
    */
   async stats(): Promise<Record<string, SemaphoreStats>> {
     return this.registry.stats()

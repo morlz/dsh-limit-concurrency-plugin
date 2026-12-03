@@ -1,19 +1,22 @@
 /**
- * Host plugin that caps concurrent LLM requests per provider route and
- * exposes the limits to the Web UI's Settings page.
+ * Host plugin that caps concurrent LLM conversations per provider route
+ * and exposes the limits to the Web UI's Settings page.
  *
  * Every streaming model call in this Host process passes the `llm/stream`
- * waterfall. This plugin reserves one permit per provider before the call
- * reaches the adapter and returns it when the stream settles, so sessions
- * and subagents sharing a provider run at most `defaultLimit` (or the
- * per-provider override) requests at a time while the rest wait in a FIFO
- * queue.
+ * waterfall. Loop-built requests carry their session id: one RUNNING
+ * conversation holds one permit per provider for its whole turn — across
+ * tool calls and between model requests — so its prompt cache stays warm
+ * and no other conversation interleaves. `api-session/status` (the signal
+ * behind the chat's Stop square) ends the hold when the turn concludes,
+ * and the permit transfers to the longest-waiting conversation in the
+ * FIFO queue. Sessions outside a turn keep plain per-request permits.
  */
 
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { createSemaphoreRegistry } from './lib/semaphore.js'
+import { createHoldTracker } from './lib/holds.js'
 import { createStreamListener } from './lib/stream.js'
 import { LlmConcurrencyRemoteService } from './lib/remote.js'
 
@@ -50,9 +53,13 @@ export function apply(ctx: Context, config: PluginConfig): void {
     () => config.defaultLimit.get(),
     () => config.providers.get(),
   )
+  const tracker = createHoldTracker(registry.of)
   const editor = ctx.get('configEditor')!
   ctx.effect(() => {
-    ctx.on('llm/stream', createStreamListener(registry.of))
+    ctx.on('llm/stream', createStreamListener(tracker))
+    // The stop-square signal: a turn's end releases its conversation holds.
+    ctx.on('api-session/status', (sessionId: string, running: boolean) => tracker.markStatus(sessionId, running))
+    ctx.on('api-session/removed', (sessionId: string) => tracker.markGone(sessionId))
     new LlmConcurrencyRemoteService(ctx, registry, config, editor)
     return () => {}
   }, 'llm-concurrency-limit')

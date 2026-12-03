@@ -77,11 +77,16 @@ export const TYPERT_REMOTE = createTypertRemoteInfo(
         ],
         result: result(z.object({ saved: z.literal(true) }), 'Confirmation that the limits were persisted.'),
       }),
-      'llmConcurrency/stats': method('llmConcurrency', 'Read live per-provider permit counts.', {
+      'llmConcurrency/stats': method('llmConcurrency', 'Read live per-provider concurrency.', {
         parameters: [],
         result: result(
-          z.record(providerId, z.object({ active: z.number().int().min(0), queued: z.number().int().min(0) })),
-          'Live per-provider permit counts: running and queued.',
+          z.record(providerId, z.object({
+            active: z.number().int().min(0),
+            queued: z.number().int().min(0),
+            holders: z.array(z.string().min(1).max(300)),
+            waiting: z.array(z.string().min(1).max(300)),
+          })),
+          'Live per-provider concurrency: held permits, queue depth, holder labels, and waiting labels.',
         ),
       }),
     },

@@ -5,12 +5,18 @@ interface PermitWaiter {
   resolve: () => void
   reject: (reason: unknown) => void
   settled: boolean
+  /** Display label naming the waiting conversation. */
+  label: string
 }
 
 /** Live permit counts of one provider route. */
 export interface SemaphoreStats {
   active: number
   queued: number
+  /** Labels of current permit holders, in grant order. */
+  holders: string[]
+  /** Labels of queued callers, in FIFO order. */
+  waiting: string[]
 }
 
 /** Error thrown when an abort cancels a queued acquisition. */
@@ -40,6 +46,8 @@ export class ProviderSemaphore {
   active = 0
   /** FIFO queue of waiting callers (read-only in spirit). */
   queue: PermitWaiter[] = []
+  /** Labels of the callers currently holding permits, in grant order. */
+  holders: string[] = []
   /** Label used in abort diagnostics. */
   providerLabel = 'unknown'
 
@@ -56,18 +64,21 @@ export class ProviderSemaphore {
    * otherwise the call joins the FIFO queue and resolves only when an active
    * holder releases its permit.
    * @param signal cancels the queue wait with an AbortError.
+   * @param label display name of the caller for live stats.
    * @returns resolves once the permit is held.
    */
-  acquire(signal?: AbortSignal): Promise<void> {
+  acquire(signal?: AbortSignal, label = 'ephemeral'): Promise<void> {
     if (signal?.aborted) return Promise.reject(new AbortedError(this.providerLabel))
     if (this.active < this.limit) {
       this.active += 1
+      this.holders.push(label)
       return Promise.resolve()
     }
     return new Promise<void>((resolve, reject) => {
       const waiter: PermitWaiter = {
         resolve: () => {
           this.active += 1
+          this.holders.push(waiter.label)
           waiter.settled = true
           resolve()
         },
@@ -76,6 +87,7 @@ export class ProviderSemaphore {
           reject(reason)
         },
         settled: false,
+        label,
       }
       this.queue.push(waiter)
       if (signal !== undefined) {
@@ -90,13 +102,16 @@ export class ProviderSemaphore {
    * synchronously, so the limit invariant holds the moment the grant
    * resolves, and a later abort of that granted caller finds
    * {@link PermitWaiter.settled} and cannot leak the permit.
+   * @param label holder label to drop from live stats (best effort).
    * @throws {RangeError} when releasing a permit the semaphore never granted.
    */
-  release(): void {
+  release(label?: string): void {
     if (this.active <= 0) {
       throw new RangeError('llm-concurrency-limit: release() called without a held permit')
     }
     this.active -= 1
+    const index = label === undefined ? -1 : this.holders.indexOf(label)
+    this.holders.splice(index === -1 ? this.holders.length - 1 : index, 1)
     const next = this.queue.shift()
     if (next === undefined) return
     next.resolve()
@@ -168,7 +183,12 @@ export function createSemaphoreRegistry(defaultLimit: LimitSource, overrides: Ov
   const stats = (): Record<string, SemaphoreStats> => {
     const result: Record<string, SemaphoreStats> = {}
     for (const [provider, semaphore] of semaphores) {
-      result[provider] = { active: semaphore.active, queued: semaphore.queue.length }
+      result[provider] = {
+        active: semaphore.active,
+        queued: semaphore.queue.length,
+        holders: [...semaphore.holders],
+        waiting: semaphore.queue.map((waiter) => waiter.label),
+      }
     }
     return result
   }
