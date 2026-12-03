@@ -19,7 +19,7 @@ export const inject = ['llm']
 /** Validated plugin configuration. */
 export const Config = z.object({
   /** Concurrent requests allowed for providers without an override. */
-  defaultLimit: z.number().step(1).min(1).max(1000).default(4),
+  defaultLimit: z.number().step(1).min(1).max(1000).default(1),
   /** Per-provider route overrides keyed by exact provider id. */
   providers: z.dict(z.number().step(1).min(1).max(1000)).default({}),
 })
