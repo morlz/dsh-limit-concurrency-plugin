@@ -63,3 +63,13 @@
   timeout (a hung call otherwise locks the page in a loading state), and
   wrap the component in a React error boundary that prints the failure —
   the Settings shell renders nothing on a child render throw.
+- Read `ctx.remote.<namespace>` **once, inside the effect** (after
+  `$mount`), with a try/catch and a rejecting stub fallback. Accessing it
+  lazily inside the registered slot component defers the throw to render
+  time, where the slot renderer swallows it and the whole section paints
+  blank with no console-visible trace from the plugin side.
+- Diagnosing a blank DSH section live without DevTools: the Desktop
+  Electron renderer exposes its DOM through the Windows UIA accessibility
+  tree (cua-driver `get_window_state`) — but Chromium virtualizes it, so
+  off-viewport corners (sidebar footer) may be absent; the Settings panel,
+  once open, IS fully readable there (nav cells, headings, errors).
