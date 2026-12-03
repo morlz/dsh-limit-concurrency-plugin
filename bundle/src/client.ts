@@ -54,12 +54,25 @@ window.__ModuleLoader__.load({
           const unmount = await ctx.remote.$mount(TYPERT_REMOTE)
           const unregisterLocale = ctx.locale.register('llm-concurrency-limit', { en })
           const t = ctx.locale.bind('llm-concurrency-limit')
+          // Capture the namespace once, defensively: reading `ctx.remote.llmConcurrency`
+          // at render time can throw through the slot renderer and blank the whole
+          // section silently. A missing namespace becomes a clear visible error.
+          const unavailable = (): Promise<never> =>
+            Promise.reject(new Error('llmConcurrency Remote namespace is unavailable on this client'))
+          const missingRemote: LimitsRemote = { getLimits: unavailable, saveLimits: unavailable, stats: unavailable }
+          let remote: LimitsRemote
+          try {
+            const mounted = ctx.remote.llmConcurrency
+            remote = typeof mounted?.getLimits === 'function' ? mounted : missingRemote
+          } catch {
+            remote = missingRemote
+          }
           const eject = ctx.slots.inject('settings.section', () => ctx.slots.register({
             name: 'settings.section',
             id: 'llm-concurrency-limit',
             order: 60,
             label: () => t('section-title'),
-          }, () => React.createElement(LimitsPage, { t, remote: ctx.remote.llmConcurrency })))
+          }, () => React.createElement(LimitsPage, { t, remote })))
           return () => {
             eject()
             unregisterLocale()

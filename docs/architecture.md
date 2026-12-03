@@ -43,7 +43,14 @@ path: settle, throw, abort, or early consumer close.
 - `bundle/src/lib/client/page.ts` — the Settings → LLM concurrency React
   page: limit form with per-provider rows, client-side validation, save
   through `ctx.remote.llmConcurrency.saveLimits()`, and a live
-  running/queued table from `stats()`.
+  running/queued table from `stats()`. Rendered through the `safety.ts`
+  guard so a render error or slow Remote never paints a blank Settings pane.
+- `bundle/src/lib/client/safety.ts` — defensive helpers: `resetScrollAncestor`
+  (the Settings shell keeps its scroll offset across section switches, so the
+  page zeroes the nearest scroller on mount or it can render below the
+  viewport), `withTimeout` (a hung Remote resolves to a visible error instead
+  of a stuck loading state), and `createRenderGuard` (a React error boundary
+  that prints render failures as text).
 - `bundle/src/index.ts` — `apply()` builds the `createSemaphoreRegistry`
   from volatile config references (read through getters on every route
   access), registers the stream listener and the Remote service inside a

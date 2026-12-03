@@ -6,6 +6,8 @@
   Inside the factory, `require()` resolves the package's own modules and
   host-provided packages (`react`, `zod`, `@deepseek-ai/dsh-typert-protocol`)
   from the browser module table — never bundle them.
+  *(Superseded: only baseline externals resolve at runtime; see the
+  self-contained-bundle bullet below.)*
 - The Client context only exposes Client services (`slots`, `locale`,
   `theme`, `layout`, `remote`, …); `settings`, `configEditor`, and `llm`
   are Host-only. To read or write plugin config from the UI, the Host
@@ -49,3 +51,15 @@
   Loader commits new values into the running references (read via
   `config.field.get()`) without restarting the plugin, so limits apply live
   while runtime state (active permits, queue order) survives.
+- The Settings shell keeps its `.options` scroll offset across section
+  switches (`SettingsRoot.tsx` renders `{ only: active }` into the same
+  scroller; no `scrollTop` reset), so a short plugin page opened after a
+  long section (Built-in plugins) can paint below the viewport and read as
+  blank. Fix in the plugin: on mount, `useLayoutEffect` walks up
+  `parentElement` to the first `overflow-y: auto|scroll` ancestor and
+  zeroes `scrollTop`.
+- A plugin Settings section must never depend on async success to paint:
+  render the heading/skeleton synchronously, race Remote calls against a
+  timeout (a hung call otherwise locks the page in a loading state), and
+  wrap the component in a React error boundary that prints the failure —
+  the Settings shell renders nothing on a child render throw.
