@@ -13,6 +13,8 @@ durable, link it below, and keep `AGENTS.md` pointing at this folder.
   documentation-placement rules stated by the user.
 - [DSH bundle installation](dsh-bundle-install.md) — installing local DSH
   bundles from packed tarballs and the Host module-resolution cache.
+- [DSH UI plugin pattern](dsh-ui-plugin.md) — Client halves, Typert Remote
+  services, settings pages, and volatile config.
 - [Schemastery API](schemastery-api.md) — integer validation with DSH's
   vendored schemastery version.
 - [Node 26 sandbox testing](node26-sandbox-testing.md) — event-loop

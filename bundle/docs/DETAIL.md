@@ -8,9 +8,13 @@ Every streaming model call passes the `llm/stream` waterfall of the LLM runtime.
 
 The queue is strictly FIFO: permits are handed to queued callers in arrival order, one at a time.
 
+## Managing limits
+
+Open **Settings → LLM concurrency** in the Web UI to edit the default limit, add or remove per-provider overrides, and watch live per-provider counts of running and queued requests. Saving writes the plugin's row config through the profile configuration editor; the new limits apply to the running plugin immediately (volatile fields), and active permits plus queue positions survive.
+
 ## Configuration
 
-Set the limits in the plugin's row config (`cordis.patch.yml`):
+The same values can be set directly in the plugin's row config (`cordis.patch.yml`):
 
 ```yaml
 - id: llm-concurrency-limit
@@ -24,7 +28,7 @@ Set the limits in the plugin's row config (`cordis.patch.yml`):
 - `defaultLimit` — concurrent requests allowed for every provider without an override. Default `1`.
 - `providers` — per-provider overrides keyed by the exact provider id. Default `{}`.
 
-Limits must be integers from 1 to 1000. A configuration edit restarts the plugin and rebinds the limits.
+Limits must be integers from 1 to 1000. The UI and volatile-field saves apply live; editing the YAML by hand restarts the plugin fiber as with any ordinary configuration change.
 
 ## Behaviour details
 

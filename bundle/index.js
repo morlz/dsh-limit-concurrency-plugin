@@ -1,5 +1,6 @@
 /**
- * Host plugin that caps concurrent LLM requests per provider route.
+ * Host plugin that caps concurrent LLM requests per provider route and
+ * exposes the limits to the Web UI's Settings page.
  *
  * Every streaming model call in this Host process passes the `llm/stream`
  * waterfall. This plugin reserves one permit per provider before the call
@@ -12,26 +13,32 @@
 import z from '@deepseek-ai/schemastery'
 import { createSemaphoreRegistry } from './lib/semaphore.js'
 import { createStreamListener } from './lib/stream.js'
+import { LlmConcurrencyRemoteService } from './lib/remote.js'
 
 export const name = 'llm-concurrency-limit'
-export const inject = ['llm']
+export const inject = ['llm', 'configEditor']
 
-/** Validated plugin configuration. */
+/** Validated plugin configuration; volatile fields apply live from the UI. */
 export const Config = z.object({
   /** Concurrent requests allowed for providers without an override. */
-  defaultLimit: z.number().step(1).min(1).max(1000).default(1),
+  defaultLimit: z.number().step(1).min(1).max(1000).default(1).volatile(),
   /** Per-provider route overrides keyed by exact provider id. */
-  providers: z.dict(z.number().step(1).min(1).max(1000)).default({}),
+  providers: z.dict(z.number().step(1).min(1).max(1000)).default({}).volatile(),
 })
 
 /**
- * Register the provider concurrency gate.
+ * Register the provider concurrency gate and its UI service.
  * @param {import('@deepseek-ai/cordis').Context} ctx Host context.
- * @param {{ defaultLimit: number, providers: Record<string, number> }} config validated configuration.
+ * @param {{ defaultLimit: { get: () => number }, providers: { get: () => Record<string, number> } }} config validated volatile configuration.
  */
 export function apply(ctx, config) {
-  const registry = createSemaphoreRegistry(config.defaultLimit, config.providers)
+  const registry = createSemaphoreRegistry(
+    () => config.defaultLimit.get(),
+    () => config.providers.get(),
+  )
+  const editor = ctx.get('configEditor')
   ctx.effect('llm-concurrency-limit', () => {
     ctx.on('llm/stream', createStreamListener(registry.of))
+    new LlmConcurrencyRemoteService(ctx, registry, config, editor)
   })
 }
