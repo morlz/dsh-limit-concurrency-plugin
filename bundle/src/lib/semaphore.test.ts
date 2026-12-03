@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict'
 import { AbortedError, ProviderSemaphore, createSemaphoreRegistry } from './semaphore.js'
 
+/** A named test case. */
+export type TestCase = () => void | Promise<void>
+
 /** Resolve after the microtask queue drains, letting queued grants land. */
 const flush = async () => {
   await Promise.resolve()
@@ -10,18 +13,18 @@ const flush = async () => {
 }
 
 /** CLI filter: keep only the test named by `--only <name>` in argv. */
-function applyOnlyFilter(tests) {
+function applyOnlyFilter(tests: Record<string, TestCase>): Record<string, TestCase> {
   const index = process.argv.indexOf('--only')
   if (index === -1) return tests
   const only = process.argv[index + 1]
   if (only === undefined || !Object.prototype.hasOwnProperty.call(tests, only)) {
     throw new Error(`semaphore.test: unknown --only test name '${only ?? '(missing)'}'`)
   }
-  return { [only]: tests[only] }
+  return { [only]: tests[only]! }
 }
 
-/** Named test cases run in order by scripts/run-tests.mjs. */
-export const tests = applyOnlyFilter({
+/** Named test cases run in order by scripts/run-tests.ts. */
+export const tests: Record<string, TestCase> = applyOnlyFilter({
   'rejects a non-positive or fractional limit'() {
     assert.throws(() => new ProviderSemaphore(0), RangeError)
     assert.throws(() => new ProviderSemaphore(-1), RangeError)
@@ -51,7 +54,7 @@ export const tests = applyOnlyFilter({
   'serves queued callers in FIFO order': async () => {
     const semaphore = new ProviderSemaphore(1)
     await semaphore.acquire()
-    const order = []
+    const order: string[] = []
     const waits = ['a', 'b', 'c'].map((tag) => semaphore.acquire().then(() => {
       order.push(tag)
       semaphore.release()
@@ -65,7 +68,7 @@ export const tests = applyOnlyFilter({
     const semaphore = new ProviderSemaphore(1)
     const controller = new AbortController()
     controller.abort()
-    let caught
+    let caught: unknown
     try {
       await semaphore.acquire(controller.signal)
     } catch (error) {
@@ -83,14 +86,14 @@ export const tests = applyOnlyFilter({
     const queued = semaphore.acquire(controller.signal)
     await flush()
     controller.abort()
-    let caught
+    let caught: AbortedError | undefined
     try {
       await queued
     } catch (error) {
+      assert.ok(error instanceof AbortedError, 'queued abort rejects with the plugin AbortError')
       caught = error
     }
-    assert.ok(caught instanceof AbortedError, 'queued abort rejects with the plugin AbortError')
-    assert.equal(caught.name, 'AbortError')
+    assert.equal(caught?.name, 'AbortError')
     assert.equal(semaphore.queue.length, 0)
 
     await semaphore.acquire()
@@ -139,7 +142,7 @@ export const tests = applyOnlyFilter({
   },
 
   'registry rebinds a limit edited in configuration'() {
-    const overrides = { deepseek: 2 }
+    const overrides: Record<string, number> = { deepseek: 2 }
     const registry = createSemaphoreRegistry(4, overrides)
     const deepseek = registry.of('deepseek')
     assert.equal(deepseek.limit, 2)

@@ -3,9 +3,12 @@
 ## Repository layout
 
 - `bundle/` — the `@local/llm-concurrency-limit` DSH Cordis bundle:
-  manifest (`package.json`), patch row (`cordis.patch.yml`), Host entry
-  (`index.js`), Client entry (`client.js`), domain modules (`lib/`),
-  locales, icon, and the plugin's detail document (`bundle/docs/DETAIL.md`).
+  strict TypeScript sources (`src/`), compiled to `dist/` by `tsc`, with
+  the `dsh.client` entry bundled into one self-contained browser script
+  by esbuild (`pnpm run build:client`); `pnpm pack` runs the full build
+  via `prepack`. Manifest (`package.json`), patch row
+  (`cordis.patch.yml`), locales, icon, and the plugin's detail document
+  (`bundle/docs/DETAIL.md`).
 - `memory/` — saved lessons and user preferences, one file per topic.
 - `docs/` — repository-level documentation (this folder).
 - `AGENTS.md` — agent ruleset plus a pointer to `memory/`.
@@ -18,7 +21,7 @@ its provider route, acquires a permit when stream iteration begins, and
 releases it in a `finally` block, so the permit returns on every completion
 path: settle, throw, abort, or early consumer close.
 
-- `bundle/lib/semaphore.js` — `ProviderSemaphore` is a FIFO counting
+- `bundle/src/lib/semaphore.ts` — `ProviderSemaphore` is a FIFO counting
   semaphore: `active` holders plus a queue of `{ resolve, reject, settled }`
   waiters. `release()` decrements `active` and grants the slot to the
   longest-waiting queued caller, incrementing `active` synchronously so the
@@ -26,27 +29,32 @@ path: settle, throw, abort, or early consumer close.
   waiter cancelled by its abort signal; the synchronous `settled` guard wins
   the race against a queued microtask grant, and the rejection is deferred
   one macrotask so it never runs inside abort-event dispatch.
-- `bundle/lib/stream.js` — thin waterfall bridge binding one `llm/stream`
+- `bundle/src/lib/stream.ts` — thin waterfall bridge binding one `llm/stream`
   call to a provider permit; kept separate from the semaphore so the
   domain logic stays free of Cordis types.
-- `bundle/lib/remote-spec.js` — the shared Typert Remote contribution:
+- `bundle/src/lib/remote-spec.ts` — the shared Typert Remote contribution:
   `getLimits`, `saveLimits`, and `stats` endpoints with strict Zod codecs,
   mounted by the Client via `ctx.remote.$mount()`.
-- `bundle/lib/remote.js` — Host service (`llmConcurrency`) implementing the
-  Remote methods: reads volatile config references and persists edits
-  through the `configEditor` service against the plugin's own fiber entry.
-- `bundle/lib/client/page.js` — the Settings → LLM concurrency React page:
-  limit form with per-provider rows, client-side validation, save through
-  `ctx.remote.llmConcurrency.saveLimits()`, and a live running/queued
-  table from `stats()`.
-- `bundle/index.js` — `apply()` builds the `createSemaphoreRegistry` from
-  volatile config references (read through getters on every route access),
-  registers the stream listener, and provides the Remote service inside a
-  named `ctx.effect` scope. `inject: ['llm', 'configEditor']` declares the
-  required services.
-- `bundle/client.js` — Client half: mounts the Remote contribution,
+- `bundle/src/lib/remote.ts` — Host service (`llmConcurrency`) implementing
+  the Remote methods (prototype carries the protocol's frozen version-1
+  method marker; Node 26 parses no decorators): reads volatile config
+  references and persists edits through the `configEditor` service against
+  the plugin's own fiber entry.
+- `bundle/src/lib/client/page.ts` — the Settings → LLM concurrency React
+  page: limit form with per-provider rows, client-side validation, save
+  through `ctx.remote.llmConcurrency.saveLimits()`, and a live
+  running/queued table from `stats()`.
+- `bundle/src/index.ts` — `apply()` builds the `createSemaphoreRegistry`
+  from volatile config references (read through getters on every route
+  access), registers the stream listener and the Remote service inside a
+  named `ctx.effect` scope, and opts the plugin out of generated Settings
+  forms via `settings.configure({ auto: false }, ctx.fiber)`.
+  `inject: ['llm', 'configEditor']` declares the required services.
+- `bundle/src/client.ts` — Client entry: mounts the Remote contribution,
   registers the Client locale dictionary, and injects the
-  `settings.section` page.
+  `settings.section` page. Shipped as one esbuild bundle (the
+  client-modules contract serves each `dsh.client` entry as a single
+  script; `react` is the only runtime external).
 
 ## Scope and lifetime
 
