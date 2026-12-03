@@ -7,6 +7,9 @@
   "scripts": {
     "test": "node scripts/run-tests.mjs"
   },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "*"
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
