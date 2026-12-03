@@ -17,4 +17,7 @@ If I write something to you, understand the issue and save it in memory (project
 
 Lessons and preferences recorded by the user, so they never have to be repeated. Add a new bullet under this section when the user corrects or instructs you on something durable; never delete existing bullets silently.
 
-- (none recorded yet)
+- Install local DSH bundles from a packed `pnpm pack` tarball (`file:<path>.tgz`), never from a raw source directory: a directory install creates a `node_modules` junction and the running Host caches its realpath, so later source edits or reinstalls fail with stale-path `ENOENT`/`ERR_MODULE_NOT_FOUND` until the Host restarts. Keep the tarball in a durable gitignored `.local/artifacts/` directory, not in volatile temp.
+- DSH's vendored schemastery (`@deepseek-ai/schemastery` 3.19) has no `.integer()` builder; enforce integer schemas with `z.number().step(1)`.
+- On this machine's Node 26 + Windows sandboxed shell, a handled promise rejection can starve the process's timer/microtask queues, so assertion suites run one child process per test case (`scripts/run-tests.mjs` with `--only <name>`); never run several `node --test` files in one process here.
+- The Host `worktrees` service can reclaim checkouts under `.agents/worktrees/` mid-session; commit early and often, and recover deleted work with `git restore --source=<last-good-commit> --worktree -- <path>` (never `git stash`).

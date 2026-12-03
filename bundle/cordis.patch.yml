@@ -1,0 +1,4 @@
+- insert:
+    - id: llm-concurrency-limit
+      name: '@local/llm-concurrency-limit'
+      config: {}
