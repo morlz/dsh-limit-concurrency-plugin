@@ -1,6 +1,6 @@
 {
   "section-title": "LLM concurrency",
-  "page-description": "Limits how many LLM requests run at the same time for each provider route. Changes save to the plugin configuration and apply live, without a restart; active requests keep their slots.",
+  "page-description": "Caps how many conversations generate at the same time for each provider route. A running conversation keeps its slot until its turn fully ends — across tool calls — so its prompt cache stays warm and conversations never interleave; new conversations, including subagents, wait in arrival order. Changes save to the plugin configuration and apply live, without a restart.",
   "loading": "Loading limits…",
   "loadFailed": "Failed to load limits:",
   "defaultLimit": "Default limit",
@@ -18,7 +18,9 @@
   "stats-title": "Live activity",
   "stats-empty": "No provider activity yet.",
   "stats-provider": "Provider",
-  "stats-running": "Running",
+  "stats-running": "Held permits",
   "stats-queued": "Queued",
+  "stats-holders": "Holding conversations",
+  "stats-waiting": "Waiting conversations",
   "refresh": "Refresh"
 }

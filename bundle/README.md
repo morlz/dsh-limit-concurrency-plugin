@@ -1,10 +1,10 @@
 # @local/llm-concurrency-limit
 
-DSH bundle that caps concurrent LLM requests per provider route. Sessions and subagents sharing a provider run within the configured slots; the rest wait in a FIFO queue until a slot frees.
+DSH bundle that caps concurrent LLM **conversations** per provider route. A running conversation keeps its provider slot for its whole turn — across tool calls — so prompt caches stay warm and conversations never interleave; new conversations (including subagents) wait in a FIFO queue until a turn ends.
 
 ## Managing limits
 
-Open **Settings → LLM concurrency** to edit the default limit and per-provider overrides and to watch live running/queued counts per provider. Saves go through the profile configuration and apply to the running plugin without a restart; active requests keep their slots.
+Open **Settings → LLM concurrency** to edit the default limit and per-provider overrides and to watch which conversations hold and wait per provider. Saves go through the profile configuration and apply to the running plugin without a restart; active holds keep their slots.
 
 Limits can also be set in the plugin's row config (`cordis.patch.yml`):
 

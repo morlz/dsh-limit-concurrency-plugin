@@ -2,9 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { AbortedError, ProviderSemaphore, createSemaphoreRegistry } from './semaphore.js'
-
-/** A named test case. */
-export type TestCase = () => void | Promise<void>
+import { runChosen, type TestCase } from './test-runner.js'
 
 /** Resolve after the microtask queue drains, letting queued grants land. */
 const flush = async () => {
@@ -12,19 +10,8 @@ const flush = async () => {
   await Promise.resolve()
 }
 
-/** CLI filter: keep only the test named by `--only <name>` in argv. */
-function applyOnlyFilter(tests: Record<string, TestCase>): Record<string, TestCase> {
-  const index = process.argv.indexOf('--only')
-  if (index === -1) return tests
-  const only = process.argv[index + 1]
-  if (only === undefined || !Object.prototype.hasOwnProperty.call(tests, only)) {
-    throw new Error(`semaphore.test: unknown --only test name '${only ?? '(missing)'}'`)
-  }
-  return { [only]: tests[only]! }
-}
-
 /** Named test cases run in order by scripts/run-tests.ts. */
-export const tests: Record<string, TestCase> = applyOnlyFilter({
+export const tests: Record<string, TestCase> = {
   'rejects a non-positive or fractional limit'() {
     assert.throws(() => new ProviderSemaphore(0), RangeError)
     assert.throws(() => new ProviderSemaphore(-1), RangeError)
@@ -96,6 +83,7 @@ export const tests: Record<string, TestCase> = applyOnlyFilter({
     assert.equal(caught?.name, 'AbortError')
     assert.equal(semaphore.queue.length, 0)
 
+    semaphore.release()
     await semaphore.acquire()
     assert.equal(semaphore.active, 1, 'a cancelled waiter leaves no phantom permit')
   },
@@ -136,7 +124,10 @@ export const tests: Record<string, TestCase> = applyOnlyFilter({
     })
     await flush()
     assert.equal(queued, false)
-    assert.deepEqual(registry.stats(), { fast: { active: 0, queued: 0 }, slow: { active: 1, queued: 1 } })
+    assert.deepEqual(registry.stats(), {
+      fast: { active: 0, queued: 0, holders: [], waiting: [] },
+      slow: { active: 1, queued: 1, holders: ['ephemeral'], waiting: ['ephemeral'] },
+    })
     slow.release()
     await pending
   },
@@ -160,4 +151,6 @@ export const tests: Record<string, TestCase> = applyOnlyFilter({
     assert.equal(hot.of('mock').limit, 5, 'overrides keep precedence after rebinding')
     assert.equal(hot.of('other').limit, 7)
   },
-})
+}
+
+runChosen(tests)

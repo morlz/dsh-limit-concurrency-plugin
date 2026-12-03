@@ -10,10 +10,12 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tests as semaphoreTests } from '../lib/semaphore.test.js'
+import { tests as holdsTests } from '../lib/holds.test.js'
 import { tests as streamTests } from '../lib/stream.test.js'
 
 const suites: Record<string, string> = {
   semaphore: '../lib/semaphore.test.js',
+  holds: '../lib/holds.test.js',
   stream: '../lib/stream.test.js',
 }
 
@@ -23,6 +25,7 @@ let failed = 0
 let total = 0
 const namesBySuite: Record<string, string[]> = {
   semaphore: Object.keys(semaphoreTests),
+  holds: Object.keys(holdsTests),
   stream: Object.keys(streamTests),
 }
 

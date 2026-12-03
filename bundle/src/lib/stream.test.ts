@@ -2,9 +2,10 @@
 
 import assert from 'node:assert/strict'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { ProviderSemaphore, createSemaphoreRegistry } from './semaphore.js'
+import { createSemaphoreRegistry } from './semaphore.js'
+import { createHoldTracker } from './holds.js'
 import { createStreamListener } from './stream.js'
-import type { TestCase } from './semaphore.test.js'
+import { runChosen, type TestCase } from './test-runner.js'
 
 /** @param values chunk values to yield. */
 async function* chunks(values: number[]): AsyncIterable<StreamChunk> {
@@ -21,50 +22,39 @@ async function* failingChunks(values: number[]): AsyncIterable<StreamChunk> {
   throw new Error('stream failed')
 }
 
-/** Minimal route options for the listener. */
+/** Minimal route options for the listener (no session: per-request permits). */
 const options = (provider: string, signal?: AbortSignal): GenerateOptions =>
   ({ provider, signal }) as GenerateOptions
 
-/** CLI filter: keep only the test named by `--only <name>` in argv. */
-function applyOnlyFilter(tests: Record<string, TestCase>): Record<string, TestCase> {
-  const index = process.argv.indexOf('--only')
-  if (index === -1) return tests
-  const only = process.argv[index + 1]
-  if (only === undefined || !Object.prototype.hasOwnProperty.call(tests, only)) {
-    throw new Error(`stream.test: unknown --only test name '${only ?? '(missing)'}'`)
-  }
-  return { [only]: tests[only]! }
-}
-
 /** Named test cases run in order by scripts/run-tests.ts. */
-export const tests: Record<string, TestCase> = applyOnlyFilter({
+export const tests: Record<string, TestCase> = {
   'takes the permit on first iteration and releases it on completion': async () => {
-    const semaphore = new ProviderSemaphore(1)
-    const listener = createStreamListener(() => semaphore)
+    const registry = createSemaphoreRegistry(1, {})
+    const listener = createStreamListener(createHoldTracker(registry.of))
     const stream = listener(options('mock'), () => chunks([1, 2]))
 
-    assert.equal(semaphore.active, 0, 'no permit before iteration begins')
+    assert.equal(registry.stats().mock, undefined, 'no permit before iteration begins')
     const seen: string[] = []
     for await (const chunk of stream) {
       seen.push(String((chunk as { text: string }).text))
-      if (seen.at(-1) === '1') assert.equal(semaphore.active, 1, 'permit held during streaming')
+      if (seen.at(-1) === '1') assert.equal(registry.stats().mock?.active, 1, 'permit held during streaming')
     }
     assert.deepEqual(seen, ['1', '2'])
-    assert.equal(semaphore.active, 0, 'permit released after the stream settles')
+    assert.equal(registry.stats().mock?.active, 0, 'permit released after the stream settles')
   },
 
   'releases the permit when the consumer closes the stream early': async () => {
-    const semaphore = new ProviderSemaphore(1)
-    const listener = createStreamListener(() => semaphore)
+    const registry = createSemaphoreRegistry(1, {})
+    const listener = createStreamListener(createHoldTracker(registry.of))
     for await (const chunk of listener(options('mock'), () => chunks([1, 2, 3]))) {
       if ((chunk as { text: string }).text === '2') break
     }
-    assert.equal(semaphore.active, 0)
+    assert.equal(registry.stats().mock?.active, 0)
   },
 
   'releases the permit when the stream throws': async () => {
-    const semaphore = new ProviderSemaphore(1)
-    const listener = createStreamListener(() => semaphore)
+    const registry = createSemaphoreRegistry(1, {})
+    const listener = createStreamListener(createHoldTracker(registry.of))
     let caught: unknown
     try {
       for await (const chunk of listener(options('mock'), () => failingChunks([1]))) {
@@ -74,12 +64,12 @@ export const tests: Record<string, TestCase> = applyOnlyFilter({
       caught = error
     }
     assert.match(String((caught as Error)?.message), /stream failed/)
-    assert.equal(semaphore.active, 0)
+    assert.equal(registry.stats().mock?.active, 0)
   },
 
   'ten callers with four slots: four run, six wait, all complete': async () => {
     const registry = createSemaphoreRegistry(4, {})
-    const listener = createStreamListener(registry.of)
+    const listener = createStreamListener(createHoldTracker(registry.of))
     const running: number[] = []
     const done: number[] = []
 
@@ -109,4 +99,6 @@ export const tests: Record<string, TestCase> = applyOnlyFilter({
     assert.equal(registry.stats().mock?.active, 0)
     assert.equal(registry.stats().mock?.queued, 0)
   },
-})
+}
+
+runChosen(tests)
