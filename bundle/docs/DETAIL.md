@@ -15,13 +15,13 @@ Set the limits in the plugin's row config (`cordis.patch.yml`):
 ```yaml
 - id: llm-concurrency-limit
   config:
-    defaultLimit: 4
+    defaultLimit: 1
     providers:
       deepseek: 2
       openai: 6
 ```
 
-- `defaultLimit` — concurrent requests allowed for every provider without an override. Default `4`.
+- `defaultLimit` — concurrent requests allowed for every provider without an override. Default `1`.
 - `providers` — per-provider overrides keyed by the exact provider id. Default `{}`.
 
 Limits must be integers from 1 to 1000. A configuration edit restarts the plugin and rebinds the limits.
