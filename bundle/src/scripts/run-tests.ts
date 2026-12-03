@@ -12,19 +12,21 @@ import { fileURLToPath } from 'node:url'
 import { tests as semaphoreTests } from '../lib/semaphore.test.js'
 import { tests as streamTests } from '../lib/stream.test.js'
 
-const suites = {
+const suites: Record<string, string> = {
   semaphore: '../lib/semaphore.test.js',
   stream: '../lib/stream.test.js',
 }
 
-const moduleOf = (suite) => fileURLToPath(new URL(suites[suite], import.meta.url))
+const moduleOf = (suite: string): string => fileURLToPath(new URL(suites[suite]!, import.meta.url))
 
 let failed = 0
 let total = 0
-for (const [suite, names] of Object.entries({
+const namesBySuite: Record<string, string[]> = {
   semaphore: Object.keys(semaphoreTests),
   stream: Object.keys(streamTests),
-})) {
+}
+
+for (const [suite, names] of Object.entries(namesBySuite)) {
   for (const name of names) {
     total += 1
     const child = spawnSync(process.execPath, [moduleOf(suite), '--only', name], {

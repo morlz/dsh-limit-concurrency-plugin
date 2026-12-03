@@ -1,9 +1,16 @@
 /** Host service exposing the plugin's limits to the Client UI over Typert Remote. */
 
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
+import type ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type { SemaphoreStats, SemaphoreRegistry } from './semaphore.js'
 
-/** @typedef {{ get: () => number }} VolatileNumber */
-/** @typedef {{ get: () => Readonly<Record<string, number>> }} VolatileLimits */
+/** Current effective limits as a plain JSON value. */
+export interface LimitsSnapshot {
+  defaultLimit: number
+  providers: Record<string, number>
+}
 
 /** Versioned prototype marker read by the Gateway's `remoteMethods()` discovery. */
 const REMOTE_METHOD_DESCRIPTOR = '@deepseek-ai/dsh-typert-protocol/remote-methods'
@@ -12,10 +19,10 @@ const REMOTE_METHOD_DESCRIPTOR = '@deepseek-ai/dsh-typert-protocol/remote-method
  * Mark public instance methods as direct Remote invocations without the
  * TypeScript-only `@Remote` decorator syntax: the identical frozen
  * version-1 descriptor a decorator would store on the prototype.
- * @param {object} prototype service class prototype.
- * @param {string[]} methods public method names in declaration order.
+ * @param prototype service class prototype.
+ * @param methods public method names in declaration order.
  */
-function markRemoteMethods(prototype, methods) {
+function markRemoteMethods(prototype: object, methods: readonly string[]): void {
   Object.defineProperty(prototype, REMOTE_METHOD_DESCRIPTOR, {
     configurable: true,
     value: Object.freeze({
@@ -28,23 +35,24 @@ function markRemoteMethods(prototype, methods) {
 }
 
 /**
- * @param {Record<string, unknown>} raw provider overrides snapshot.
- * @returns {Record<string, number>} plain mutable copy for the patch layer.
+ * @param raw provider overrides snapshot.
+ * @returns plain mutable copy for the config patch layer.
  */
-function plainProviders(raw) {
-  return Object.fromEntries(Object.entries(raw ?? {}))
+function plainProviders(raw: Readonly<Record<string, number>>): Record<string, number> {
+  return Object.fromEntries(Object.entries(raw))
 }
 
 export class LlmConcurrencyRemoteService extends TypertRemoteService {
-  /**
-   * @param {import('@deepseek-ai/cordis').Context} ctx plugin fiber context.
-   * @param {{ of: (provider: string) => { limit: number }, stats: () => Record<string, { active: number, queued: number }> }} registry
-   *   live semaphore registry used for stats.
-   * @param {{ defaultLimit: VolatileNumber, providers: VolatileLimits }} config validated volatile config references.
-   * @param {{ edit: (entry: unknown, change: (current: Record<string, unknown>) => Record<string, unknown>) => Promise<void> }} editor
-   *   profile config editor service.
-   */
-  constructor(ctx, registry, config, editor) {
+  private readonly registry: SemaphoreRegistry
+  private readonly config: { defaultLimit: Volatile<number>; providers: Volatile<Readonly<Record<string, number>>> }
+  private readonly editor: ConfigEditor
+
+  constructor(
+    ctx: Context,
+    registry: SemaphoreRegistry,
+    config: { defaultLimit: Volatile<number>; providers: Volatile<Readonly<Record<string, number>>> },
+    editor: ConfigEditor,
+  ) {
     super(ctx, 'llmConcurrency')
     this.registry = registry
     this.config = config
@@ -53,9 +61,9 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
 
   /**
    * Read the current default limit and per-provider overrides.
-   * @returns {Promise<{ defaultLimit: number, providers: Record<string, number> }>}
+   * @returns the effective limits.
    */
-  async getLimits() {
+  async getLimits(): Promise<LimitsSnapshot> {
     return {
       defaultLimit: this.config.defaultLimit.get(),
       providers: plainProviders(this.config.providers.get()),
@@ -66,18 +74,18 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
    * Persist a new default limit and per-provider overrides through the
    * profile config editor. Volatile fields apply to the running plugin
    * without a restart; active permits and queue positions survive.
-   * @param {{ defaultLimit: number, providers: Record<string, number> }} input complete validated limit set.
-   * @returns {Promise<{ saved: true }>}
+   * @param input complete validated limit set.
+   * @returns confirmation that the limits were saved.
    */
-  async saveLimits(input) {
-    const entry = this.ctx.fiber.entry
+  async saveLimits(input: LimitsSnapshot): Promise<{ saved: true }> {
+    const entry: Entry | undefined = this.ctx.fiber.entry
     if (entry === undefined) {
       throw new Error('llm-concurrency-limit: configuration cannot be saved in this profile')
     }
-    const providers = Object.fromEntries(
-      Object.entries(input.providers ?? {}).map(([provider, value]) => [provider, Number(value)]),
+    const providers: Record<string, number> = Object.fromEntries(
+      Object.entries(input.providers).map(([provider, value]) => [provider, Number(value)]),
     )
-    await this.editor.edit(entry, (current) => ({
+    await this.editor.edit(entry, (current: Record<string, unknown>) => ({
       ...current,
       defaultLimit: Number(input.defaultLimit),
       providers,
@@ -87,9 +95,9 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
 
   /**
    * Read live per-provider permit counts.
-   * @returns {Promise<Record<string, { active: number, queued: number }>>}
+   * @returns running and queued counts per provider route.
    */
-  async stats() {
+  async stats(): Promise<Record<string, SemaphoreStats>> {
     return this.registry.stats()
   }
 }

@@ -1,0 +1,196 @@
+/** Settings page component: edit limits and watch live permit counts. */
+/** Shared control styling on host theme tokens. */
+const styles = {
+    page: { display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 640 },
+    heading: { fontSize: 18, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: 0 },
+    subheading: { fontSize: 15, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: 0 },
+    text: { fontSize: 14, color: 'var(--dsw-alias-label-secondary)', margin: 0, lineHeight: 1.5 },
+    card: {
+        display: 'flex', flexDirection: 'column', gap: 12,
+        padding: 16, borderRadius: 8,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l1)',
+    },
+    row: { display: 'flex', alignItems: 'center', gap: 8 },
+    label: { fontSize: 13, color: 'var(--dsw-alias-label-primary)', display: 'block', marginBottom: 4 },
+    input: {
+        fontSize: 13, padding: '6px 8px', borderRadius: 6,
+        color: 'var(--dsw-alias-label-primary)',
+        background: 'var(--dsw-alias-bg-base)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+    },
+    numberInput: { width: 88 },
+    providerId: { flex: '1 1 auto', minWidth: 0 },
+    button: {
+        fontSize: 13, padding: '6px 14px', borderRadius: 6, cursor: 'pointer',
+        color: 'var(--dsw-alias-label-primary)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+    },
+    primary: {
+        color: 'var(--dsw-alias-bg-base)',
+        background: 'var(--dsw-alias-brand-primary)',
+        border: '1px solid transparent',
+    },
+    status: { fontSize: 13 },
+    success: { color: 'var(--dsw-alias-state-success-primary)' },
+    error: { color: 'var(--dsw-alias-state-error-primary)' },
+    table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
+    th: {
+        textAlign: 'left', padding: '4px 8px', fontWeight: 600,
+        color: 'var(--dsw-alias-label-secondary)',
+        borderBottom: '1px solid var(--dsw-alias-border-l1)',
+    },
+    td: {
+        padding: '4px 8px',
+        borderBottom: '1px solid var(--dsw-alias-border-l1)',
+        color: 'var(--dsw-alias-label-primary)',
+    },
+};
+/**
+ * Parse and validate an integer input field.
+ * @param raw field value.
+ * @param min inclusive lower bound.
+ * @param max inclusive upper bound.
+ * @returns parsed limit, or `undefined` when invalid.
+ */
+function parseLimit(raw, min, max) {
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < min || value > max)
+        return undefined;
+    return value;
+}
+/**
+ * Build the Settings page component for a React runtime.
+ * @param React React namespace from the browser module table.
+ * @returns the page component.
+ */
+export function createLimitsPage(React) {
+    const { useState, useEffect, useCallback, createElement: h } = React;
+    function normalize(limits) {
+        return {
+            defaultLimit: String(limits.defaultLimit),
+            providers: Object.entries(limits.providers).map(([provider, value]) => [provider, String(value)]),
+        };
+    }
+    function LimitsPage({ t, remote }) {
+        const [limits, setLimits] = useState(undefined);
+        const [stats, setStats] = useState({});
+        const [status, setStatus] = useState(undefined);
+        const [saving, setSaving] = useState(false);
+        const [loadError, setLoadError] = useState(undefined);
+        const reload = useCallback(async () => {
+            try {
+                const current = await remote.getLimits();
+                if (!current.ok)
+                    throw current.error;
+                const live = await remote.stats();
+                if (!live.ok)
+                    throw live.error;
+                setLimits(normalize(current.value));
+                setStats(live.value);
+                setLoadError(undefined);
+            }
+            catch (error) {
+                setLoadError(String(error?.message ?? error));
+            }
+        }, [remote]);
+        useEffect(() => {
+            void reload();
+        }, [reload]);
+        const setProviderRow = (index, patch) => {
+            setLimits(prev => {
+                if (prev === undefined)
+                    return prev;
+                const providers = prev.providers.slice();
+                const row = providers[index];
+                if (row === undefined)
+                    return prev;
+                providers[index] = [patch.provider ?? row[0], patch.limit ?? row[1]];
+                return { ...prev, providers };
+            });
+        };
+        const save = async () => {
+            if (limits === undefined)
+                return;
+            const defaultLimit = parseLimit(limits.defaultLimit, 1, 1000);
+            if (defaultLimit === undefined) {
+                setStatus('errorDefault');
+                return;
+            }
+            const providers = {};
+            for (const [provider, raw] of limits.providers) {
+                if (provider.trim() === '' && raw === '')
+                    continue;
+                const value = parseLimit(raw, 1, 1000);
+                if (provider.trim() === '' || value === undefined) {
+                    setStatus('errorProvider');
+                    return;
+                }
+                if (Object.hasOwn(providers, provider)) {
+                    setStatus('errorDuplicate');
+                    return;
+                }
+                providers[provider] = value;
+            }
+            setSaving(true);
+            setStatus(undefined);
+            try {
+                const saved = await remote.saveLimits({ defaultLimit, providers });
+                if (!saved.ok)
+                    throw saved.error;
+                setStatus('saved');
+                await reload();
+            }
+            catch (error) {
+                setStatus(`error:${String(error?.message ?? error)}`);
+            }
+            finally {
+                setSaving(false);
+            }
+        };
+        if (limits === undefined && loadError === undefined) {
+            return h('div', { style: styles.page }, h('p', { style: styles.text }, t('loading')));
+        }
+        return h('div', { style: styles.page }, h('h2', { style: styles.heading }, t('section-title')), h('p', { style: styles.text }, t('page-description')), loadError !== undefined && h('p', { style: { ...styles.status, ...styles.error } }, `${t('loadFailed')} ${loadError}`), h('div', { style: styles.card }, h('label', {}, h('span', { style: styles.label }, t('defaultLimit')), h('input', {
+            type: 'number', min: 1, max: 1000, step: 1,
+            style: { ...styles.input, ...styles.numberInput },
+            value: limits?.defaultLimit ?? '',
+            onChange: (event) => setLimits(prev => ({ ...prev, defaultLimit: event.currentTarget.value })),
+        })), h('span', { style: styles.text }, t('providers')), (limits?.providers.length ?? 0) === 0 && h('p', { style: styles.text }, t('providers-empty')), ...(limits?.providers ?? []).map(([provider, value], index) => h('div', { key: index, style: styles.row }, h('input', {
+            style: { ...styles.input, ...styles.providerId },
+            value: provider,
+            placeholder: t('providerId'),
+            'aria-label': t('providerId'),
+            onChange: (event) => setProviderRow(index, { provider: event.currentTarget.value }),
+        }), h('input', {
+            type: 'number', min: 1, max: 1000, step: 1,
+            style: { ...styles.input, ...styles.numberInput },
+            value: value,
+            'aria-label': t('defaultLimit'),
+            onChange: (event) => setProviderRow(index, { limit: event.currentTarget.value }),
+        }), h('button', {
+            type: 'button',
+            style: styles.button,
+            'aria-label': t('removeProvider'),
+            onClick: () => setLimits(prev => ({ ...prev, providers: prev.providers.filter((_, i) => i !== index) })),
+        }, '×'))), h('div', { style: styles.row }, h('button', {
+            type: 'button',
+            style: styles.button,
+            onClick: () => setLimits(prev => ({ ...prev, providers: [...prev.providers, ['', '']] })),
+        }, t('addProvider'))), h('div', { style: styles.row }, h('button', {
+            type: 'button',
+            style: { ...styles.button, ...styles.primary },
+            disabled: saving,
+            onClick: () => void save(),
+        }, saving ? t('saving') : t('save')), status === 'saved' && h('span', { style: { ...styles.status, ...styles.success } }, t('saved')), status === 'errorDefault' && h('span', { style: { ...styles.status, ...styles.error } }, t('errorDefault')), status === 'errorProvider' && h('span', { style: { ...styles.status, ...styles.error } }, t('errorProvider')), status === 'errorDuplicate' && h('span', { style: { ...styles.status, ...styles.error } }, t('errorDuplicate')), typeof status === 'string' && status.startsWith('error:') &&
+            h('span', { style: { ...styles.status, ...styles.error } }, status.slice(6)))), h('div', { style: styles.card }, h('div', { style: styles.row }, h('h3', { style: styles.subheading }, t('stats-title')), h('button', {
+            type: 'button',
+            style: styles.button,
+            onClick: () => void reload(),
+        }, t('refresh'))), Object.keys(stats).length === 0
+            ? h('p', { style: styles.text }, t('stats-empty'))
+            : h('table', { style: styles.table }, h('thead', {}, h('tr', {}, h('th', { style: styles.th }, t('stats-provider')), h('th', { style: styles.th }, t('stats-running')), h('th', { style: styles.th }, t('stats-queued')))), h('tbody', {}, ...Object.entries(stats).map(([provider, value]) => h('tr', { key: provider }, h('td', { style: styles.td }, provider), h('td', { style: styles.td }, String(value.active)), h('td', { style: styles.td }, String(value.queued))))))));
+    }
+    return LimitsPage;
+}

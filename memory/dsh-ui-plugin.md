@@ -28,6 +28,16 @@
   (`label: () => t(...)`); mount async resources inside `ctx.effect` and
   return combined disposers. Route all UI text through
   `ctx.locale.register(ns, { en })` + `ctx.locale.bind(ns)`.
+- `ctx.effect(execute, label)` takes the **callback first** and the label
+  second (cordis `fiber.ts`); passing the label string first crashes the
+  entry at startup with `runner.execute.call is not a function`.
+- `settings` is a **Host** service: the page-owning plugin calls
+  `settings.configure({ auto: false }, ctx.fiber)` from an optional
+  `ctx.inject(['settings'], ...)` child inside Host `apply()`, never from
+  the Client half; keep `settings` out of the client factory's `inject`.
+- Client Remote calls resolve a `RemoteResult` envelope — check `result.ok`
+  and throw `result.error`; the typed namespace object
+  (`ctx.remote.<namespace>`) is what the page component receives.
 - Make the edited config fields `.volatile()` in the plugin `Config`: the
   Loader commits new values into the running references (read via
   `config.field.get()`) without restarting the plugin, so limits apply live

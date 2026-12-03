@@ -10,6 +10,8 @@
  * queue.
  */
 
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-settings'
 import z from '@deepseek-ai/schemastery'
 import { createSemaphoreRegistry } from './lib/semaphore.js'
 import { createStreamListener } from './lib/stream.js'
@@ -18,8 +20,20 @@ import { LlmConcurrencyRemoteService } from './lib/remote.js'
 export const name = 'llm-concurrency-limit'
 export const inject = ['llm', 'configEditor']
 
+/** Parsed configuration: volatile fields arrive as stable references. */
+export interface PluginConfig {
+  defaultLimit: Volatile<number>
+  providers: Volatile<Record<string, number>>
+}
+
+/** Raw row config accepted before defaults are applied. */
+export interface RawConfig {
+  defaultLimit?: number
+  providers?: Record<string, number>
+}
+
 /** Validated plugin configuration; volatile fields apply live from the UI. */
-export const Config = z.object({
+export const Config: Schemastery<RawConfig, PluginConfig> = z.object({
   /** Concurrent requests allowed for providers without an override. */
   defaultLimit: z.number().step(1).min(1).max(1000).default(1).volatile(),
   /** Per-provider route overrides keyed by exact provider id. */
@@ -28,17 +42,25 @@ export const Config = z.object({
 
 /**
  * Register the provider concurrency gate and its UI service.
- * @param {import('@deepseek-ai/cordis').Context} ctx Host context.
- * @param {{ defaultLimit: { get: () => number }, providers: { get: () => Record<string, number> } }} config validated volatile configuration.
+ * @param ctx Host context.
+ * @param config validated volatile configuration.
  */
-export function apply(ctx, config) {
+export function apply(ctx: Context, config: PluginConfig): void {
   const registry = createSemaphoreRegistry(
     () => config.defaultLimit.get(),
     () => config.providers.get(),
   )
-  const editor = ctx.get('configEditor')
-  ctx.effect('llm-concurrency-limit', () => {
+  const editor = ctx.get('configEditor')!
+  ctx.effect(() => {
     ctx.on('llm/stream', createStreamListener(registry.of))
     new LlmConcurrencyRemoteService(ctx, registry, config, editor)
+    return () => {}
+  }, 'llm-concurrency-limit')
+  // The plugin ships its own Settings page, so opt out of generated forms.
+  ctx.inject(['settings'], (settingsCtx) => {
+    settingsCtx.effect(() => {
+      settingsCtx.settings.configure({ auto: false }, ctx.fiber)
+      return () => {}
+    }, 'llm-concurrency-limit-settings')
   })
 }

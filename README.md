@@ -40,7 +40,9 @@ See [`bundle/docs/DETAIL.md`](bundle/docs/DETAIL.md) for full behaviour and limi
 
 Requirements: a running DSH installation and Node.js with pnpm (to build the package).
 
-1. Clone this repository and pack the bundle:
+1. Clone this repository and pack the bundle (the sources are strict
+   TypeScript; `pnpm pack` compiles them to `dist/` via the `prepack`
+   script):
 
    ```sh
    git clone https://github.com/morlz/dsh-limit-concurrency-plugin.git
@@ -61,5 +63,6 @@ To update an installed bundle, pack the new version and install it over the exis
 
 ## Development
 
-- Tests: `cd bundle && pnpm test` — one child process per case under Node (see [`memory/node26-sandbox-testing.md`](memory/node26-sandbox-testing.md)).
+- Tests: `cd bundle && pnpm test` — builds, then runs one child process per
+  case under Node (see [`memory/node26-sandbox-testing.md`](memory/node26-sandbox-testing.md)).
 - Repository layout and workflow: [`docs/README.md`](docs/README.md); saved lessons: [`memory/README.md`](memory/README.md); agent rules: [`AGENTS.md`](AGENTS.md).
