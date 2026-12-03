@@ -3,9 +3,9 @@
 ## Repository layout
 
 - `bundle/` — the `@local/llm-concurrency-limit` DSH Cordis bundle:
-  manifest (`package.json`), patch row (`cordis.patch.yml`), entry
-  (`index.js`), domain modules (`lib/`), locales, icon, and the plugin's
-  own detail page (`bundle/docs/DETAIL.md`).
+  manifest (`package.json`), patch row (`cordis.patch.yml`), Host entry
+  (`index.js`), Client entry (`client.js`), domain modules (`lib/`),
+  locales, icon, and the plugin's detail document (`bundle/docs/DETAIL.md`).
 - `memory/` — saved lessons and user preferences, one file per topic.
 - `docs/` — repository-level documentation (this folder).
 - `AGENTS.md` — agent ruleset plus a pointer to `memory/`.
@@ -29,18 +29,35 @@ path: settle, throw, abort, or early consumer close.
 - `bundle/lib/stream.js` — thin waterfall bridge binding one `llm/stream`
   call to a provider permit; kept separate from the semaphore so the
   domain logic stays free of Cordis types.
+- `bundle/lib/remote-spec.js` — the shared Typert Remote contribution:
+  `getLimits`, `saveLimits`, and `stats` endpoints with strict Zod codecs,
+  mounted by the Client via `ctx.remote.$mount()`.
+- `bundle/lib/remote.js` — Host service (`llmConcurrency`) implementing the
+  Remote methods: reads volatile config references and persists edits
+  through the `configEditor` service against the plugin's own fiber entry.
+- `bundle/lib/client/page.js` — the Settings → LLM concurrency React page:
+  limit form with per-provider rows, client-side validation, save through
+  `ctx.remote.llmConcurrency.saveLimits()`, and a live running/queued
+  table from `stats()`.
 - `bundle/index.js` — `apply()` builds the `createSemaphoreRegistry` from
-  validated config and registers the listener inside a named `ctx.effect`
-  scope. `inject: ['llm']` declares the required service.
+  volatile config references (read through getters on every route access),
+  registers the stream listener, and provides the Remote service inside a
+  named `ctx.effect` scope. `inject: ['llm', 'configEditor']` declares the
+  required services.
+- `bundle/client.js` — Client half: mounts the Remote contribution,
+  registers the Client locale dictionary, and injects the
+  `settings.section` page.
 
 ## Scope and lifetime
 
 - One semaphore per provider route, created lazily, shared by all sessions
   and subagents of the Host process.
-- A configuration edit restarts the plugin fiber; the registry rebinds each
-  route's limit on next acquisition, and active permits survive because the
-  registry is rebuilt inside the same effect scope.
+- `defaultLimit` and `providers` are `.volatile()` schema fields: a UI save
+  commits new values into the running references without restarting the
+  plugin fiber, and the registry rebinds each route's limit on next
+  acquisition, so active permits and queue positions survive.
 - Limits are validated to integers 1–1000 with `z.number().step(1)`
-  (DSH's vendored schemastery 3.19 has no `.integer()`).
+  (DSH's vendored schemastery 3.19 has no `.integer()`); the Remote codecs
+  mirror the bounds with `z.number().int()`.
 - The limit is process-scoped: separate `dsh` processes enforce their own
   limits independently.

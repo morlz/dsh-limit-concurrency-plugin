@@ -1,6 +1,6 @@
 {
   "name": "@local/llm-concurrency-limit",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "private": true,
   "description": "Per-provider LLM request concurrency limit for the DeepSeek Harness",
   "type": "module",
@@ -8,15 +8,20 @@
     "test": "node scripts/run-tests.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "*"
+    "@deepseek-ai/dsh-typert-protocol": "*",
+    "@deepseek-ai/schemastery": "*",
+    "zod": "*"
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
+    "./lib/remote-spec.js": "./lib/remote-spec.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "lib",
     "scripts",
     "cordis.patch.yml",
@@ -28,6 +33,11 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@local/llm-concurrency-limit"]
     }
   }
 }

@@ -102,14 +102,20 @@ export class ProviderSemaphore {
 
 /**
  * Create a per-provider registry of semaphores with hot-usable limits.
- * @param {number} defaultLimit limit for providers without an override.
- * @param {Record<string, number>} overrides per-provider limit overrides.
+ *
+ * Limits are read through getters on every route access, so a volatile
+ * configuration field edited in the UI rebinds running routes without a
+ * restart while active permits and queue positions survive.
+ * @param {number | (() => number)} defaultLimit limit for providers without an override.
+ * @param {Record<string, number> | (() => Record<string, number>)} overrides per-provider limit overrides.
  * @returns {{ of: (provider: string) => ProviderSemaphore, stats: () => Record<string, { active: number, queued: number }> }}
  */
 export function createSemaphoreRegistry(defaultLimit, overrides) {
+  const defaultLimitOf = typeof defaultLimit === 'function' ? defaultLimit : () => defaultLimit
+  const overridesOf = typeof overrides === 'function' ? overrides : () => overrides
   /** @type {Map<string, ProviderSemaphore>} */
   const semaphores = new Map()
-  const limitFor = (provider) => overrides[provider] ?? defaultLimit
+  const limitFor = (provider) => overridesOf()[provider] ?? defaultLimitOf()
 
   const of = (provider) => {
     let semaphore = semaphores.get(provider)

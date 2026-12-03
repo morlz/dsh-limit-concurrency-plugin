@@ -148,5 +148,13 @@ export const tests = applyOnlyFilter({
     registry.of('other')
     // The default route keeps the default limit.
     assert.equal(registry.of('other').limit, 4)
+
+    // Getter-fed routes (volatile config) rebind on next access.
+    let defaultLimit = 2
+    const hot = createSemaphoreRegistry(() => defaultLimit, () => ({ mock: 5 }))
+    assert.equal(hot.of('mock').limit, 5)
+    defaultLimit = 7
+    assert.equal(hot.of('mock').limit, 5, 'overrides keep precedence after rebinding')
+    assert.equal(hot.of('other').limit, 7)
   },
 })

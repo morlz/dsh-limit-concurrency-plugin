@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "LLM concurrency limit",
-    "description": "Caps concurrent model requests per provider. All sessions and subagents in this process share the configured slots; the rest wait in a FIFO queue until a slot frees.",
-    "detail": "docs/DETAIL.md"
+    "description": "Caps concurrent LLM requests per provider route: with a limit of 4 and 10 active conversations, 4 stream at once and 6 wait in a FIFO queue, and each finished request passes its slot to the longest-waiting one. Limits are editable in Settings under \"LLM concurrency\", and the page shows live running and queued counts per provider. Scoped to this Host process."
   }
 }

@@ -1,0 +1,34 @@
+# DSH UI plugin pattern
+
+- A bundle ships its Web UI by adding `dsh.client` (`platform: "web"`,
+  `immediately`, `inject`) to `package.json` plus a `./client` export whose
+  module calls `window.__ModuleLoader__.load({ id: <package name>, factory })`.
+  Inside the factory, `require()` resolves the package's own modules and
+  host-provided packages (`react`, `zod`, `@deepseek-ai/dsh-typert-protocol`)
+  from the browser module table — never bundle them.
+- The Client context only exposes Client services (`slots`, `locale`,
+  `theme`, `layout`, `remote`, …); `settings`, `configEditor`, and `llm`
+  are Host-only. To read or write plugin config from the UI, the Host
+  plugin provides a `TypertRemoteService` (`@deepseek-ai/dsh-typert-protocol`)
+  with Remote-marked methods, and the Client mounts the shared
+  `createTypertRemoteInfo(spec, z)` contribution via `ctx.remote.$mount()`
+  to get `ctx.remote.<namespace>.<method>()`.
+- The `@Remote` decorator is TypeScript-only syntax and Node 26 does not
+  parse decorators in plain `.js`: mark the prototype directly with the
+  identical frozen descriptor the decorator stores —
+  `prototype['@deepseek-ai/dsh-typert-protocol/remote-methods'] =
+  { version: 1, methods: [{ method, invocation: { kind: 'direct' } }] }` —
+  which the Gateway reads via `remoteMethods(service)`.
+- Hand-write the `TypertRemoteSpec` like generated output: `package`,
+  endpoints `"<namespace>/<method>"`, `service` equal to the Cordis service
+  key, `invocation: { kind: 'direct' }`, per-parameter `codec`/`strictCodec`
+  with lazy `create: () => zodSchema` and `jsonSchema`, and a `result`
+  codec. Keep the spec in one module imported by both halves.
+- Register a Settings page through the `settings.section` list slot
+  (`label: () => t(...)`); mount async resources inside `ctx.effect` and
+  return combined disposers. Route all UI text through
+  `ctx.locale.register(ns, { en })` + `ctx.locale.bind(ns)`.
+- Make the edited config fields `.volatile()` in the plugin `Config`: the
+  Loader commits new values into the running references (read via
+  `config.field.get()`) without restarting the plugin, so limits apply live
+  while runtime state (active permits, queue order) survives.
