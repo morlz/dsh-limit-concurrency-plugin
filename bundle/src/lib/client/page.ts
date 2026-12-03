@@ -4,6 +4,7 @@ import type { CSSProperties, FC, FormEvent } from 'react'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { LimitsSnapshot } from '../remote.js'
 import type { SemaphoreStats } from '../semaphore.js'
+import { createRenderGuard, resetScrollAncestor, withTimeout } from './safety.js'
 
 /** One editable provider override row: `[providerId, limit]` as raw strings. */
 type ProviderRow = [provider: string, limit: string]
@@ -95,7 +96,7 @@ type Status = 'saved' | 'errorDefault' | 'errorProvider' | 'errorDuplicate' | `e
  * @returns the page component.
  */
 export function createLimitsPage(React: typeof import('react')): FC<{ t: Translator; remote: LimitsRemote }> {
-  const { useState, useEffect, useCallback, createElement: h } = React
+  const { useState, useEffect, useCallback, useLayoutEffect, useRef, createElement: h } = React
 
   function normalize(limits: LimitsSnapshot): FormLimits {
     return {
@@ -110,12 +111,20 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
     const [status, setStatus] = useState<Status>(undefined)
     const [saving, setSaving] = useState(false)
     const [loadError, setLoadError] = useState<string | undefined>(undefined)
+    const rootRef = useRef<HTMLDivElement | null>(null)
+
+    // The Settings shell keeps its scroll position across section switches; a
+    // short page under a long section's deep scroll reads as blank, so pull the
+    // nearest scrollable ancestor back to the top whenever this page mounts.
+    useLayoutEffect(() => {
+      resetScrollAncestor(rootRef.current)
+    }, [])
 
     const reload = useCallback(async () => {
       try {
-        const current = await remote.getLimits()
+        const current = await withTimeout(remote.getLimits())
         if (!current.ok) throw current.error
-        const live = await remote.stats()
+        const live = await withTimeout(remote.stats())
         if (!live.ok) throw live.error
         setLimits(normalize(current.value))
         setStats(live.value)
@@ -164,7 +173,7 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
       setSaving(true)
       setStatus(undefined)
       try {
-        const saved = await remote.saveLimits({ defaultLimit, providers })
+        const saved = await withTimeout(remote.saveLimits({ defaultLimit, providers }))
         if (!saved.ok) throw saved.error
         setStatus('saved')
         await reload()
@@ -176,10 +185,10 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
     }
 
     if (limits === undefined && loadError === undefined) {
-      return h('div', { style: styles.page }, h('p', { style: styles.text }, t('loading')))
+      return h('div', { ref: rootRef, style: styles.page }, h('p', { style: styles.text }, t('loading')))
     }
 
-    return h('div', { style: styles.page },
+    return h('div', { ref: rootRef, style: styles.page },
       h('h2', { style: styles.heading }, t('section-title')),
       h('p', { style: styles.text }, t('page-description')),
       loadError !== undefined && h('p', { style: { ...styles.status, ...styles.error } }, `${t('loadFailed')} ${loadError}`),
@@ -267,5 +276,11 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
     )
   }
 
-  return LimitsPage
+  // Paint any render failure as visible text instead of a blank settings pane.
+  const RenderGuard = createRenderGuard(React)
+  function GuardedLimitsPage(props: { t: Translator; remote: LimitsRemote }) {
+    return h(RenderGuard, null, h(LimitsPage, props))
+  }
+
+  return GuardedLimitsPage
 }

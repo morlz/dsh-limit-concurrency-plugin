@@ -6,6 +6,8 @@
   Inside the factory, `require()` resolves the package's own modules and
   host-provided packages (`react`, `zod`, `@deepseek-ai/dsh-typert-protocol`)
   from the browser module table — never bundle them.
+  *(Superseded: only baseline externals resolve at runtime; see the
+  self-contained-bundle bullet below.)*
 - The Client context only exposes Client services (`slots`, `locale`,
   `theme`, `layout`, `remote`, …); `settings`, `configEditor`, and `llm`
   are Host-only. To read or write plugin config from the UI, the Host
@@ -43,9 +45,39 @@
   `ctx.inject(['settings'], ...)` child inside Host `apply()`, never from
   the Client half; keep `settings` out of the client factory's `inject`.
 - Client Remote calls resolve a `RemoteResult` envelope — check `result.ok`
-  and throw `result.error`; the typed namespace object
-  (`ctx.remote.<namespace>`) is what the page component receives.
+  and throw `result.error`; pass the namespace handle obtained per the
+  `ctx.get` bullet below into the page component.
 - Make the edited config fields `.volatile()` in the plugin `Config`: the
   Loader commits new values into the running references (read via
   `config.field.get()`) without restarting the plugin, so limits apply live
   while runtime state (active permits, queue order) survives.
+- The Settings shell keeps its `.options` scroll offset across section
+  switches (`SettingsRoot.tsx` renders `{ only: active }` into the same
+  scroller; no `scrollTop` reset). Defensive plugin-side fix: on mount,
+  `useLayoutEffect` walks up `parentElement` to the first
+  `overflow-y: auto|scroll` ancestor and zeroes `scrollTop`. (This offset
+  was once misdiagnosed as a blank-section cause — the real cause was the
+  inject-governed namespace read throwing at render time; browsers clamp
+  `scrollTop` when content shrinks, so suspect a silent render throw first.)
+- A plugin Settings section must never depend on async success to paint:
+  render the heading/skeleton synchronously, race Remote calls against a
+  timeout (a hung call otherwise locks the page in a loading state), and
+  wrap the component in a React error boundary that prints the failure —
+  the Settings shell renders nothing on a child render throw.
+- Read the mounted namespace with **`ctx.get('remote.<namespace>')`**, not
+  `ctx.remote.<namespace>`. `ctx` is a proxy whose `get` trap enforces the
+  plugin's `inject` list (`bundle/node_modules/…/cordis/src/reflect.ts:144`),
+  and a plugin cannot `inject` a namespace its own effect `$mount`s (the
+  fiber would wait on itself → deadlock). `ctx.get` is the documented
+  inject-free store read and is valid immediately after `await
+  ctx.remote.$mount(info)` resolves. Property access on the `remote` service
+  also routes through the same inject check (nested-read rule,
+  `…/cordis/src/utils.ts:181`), so `ctx.remote.<ns>` throws for a
+  self-mounted namespace — capture `ctx.get(...)` once in the effect and pass
+  the handle to the slot component; reading it lazily at render time lets the
+  slot renderer swallow the throw and paints the section blank silently.
+- Diagnosing a blank DSH section live without DevTools: the Desktop
+  Electron renderer exposes its DOM through the Windows UIA accessibility
+  tree (cua-driver `get_window_state`) — but Chromium virtualizes it, so
+  off-viewport corners (sidebar footer) may be absent; the Settings panel,
+  once open, IS fully readable there (nav cells, headings, errors).

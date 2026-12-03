@@ -22,9 +22,7 @@ declare const window: {
 
 /** Client-context members the page uses, typed structurally. */
 interface ClientContext extends Context {
-  remote: LimitsRemote & {
-    /** Mounted `llmConcurrency` namespace of this plugin's Remote methods. */
-    llmConcurrency: LimitsRemote
+  remote: {
     /** Mount one generated Host-for-Client contribution in the caller's fiber. */
     $mount(contribution: TypertRemoteContribution): Promise<() => Promise<void>>
   }
@@ -54,12 +52,22 @@ window.__ModuleLoader__.load({
           const unmount = await ctx.remote.$mount(TYPERT_REMOTE)
           const unregisterLocale = ctx.locale.register('llm-concurrency-limit', { en })
           const t = ctx.locale.bind('llm-concurrency-limit')
+          // The mounted namespace is the Cordis service `remote.llmConcurrency`.
+          // Reading it as `ctx.remote.llmConcurrency` routes through inject
+          // enforcement and throws for this plugin — it may not inject a
+          // namespace its own effect mounts (the fiber would await itself).
+          // `ctx.get` is the inject-free store read, valid right after `$mount`.
+          const unavailable = (): Promise<never> =>
+            Promise.reject(new Error('llmConcurrency Remote namespace is unavailable on this client'))
+          const missingRemote: LimitsRemote = { getLimits: unavailable, saveLimits: unavailable, stats: unavailable }
+          const mounted = ctx.get('remote.llmConcurrency') as LimitsRemote | undefined
+          const remote: LimitsRemote = typeof mounted?.getLimits === 'function' ? mounted : missingRemote
           const eject = ctx.slots.inject('settings.section', () => ctx.slots.register({
             name: 'settings.section',
             id: 'llm-concurrency-limit',
             order: 60,
             label: () => t('section-title'),
-          }, () => React.createElement(LimitsPage, { t, remote: ctx.remote.llmConcurrency })))
+          }, () => React.createElement(LimitsPage, { t, remote })))
           return () => {
             eject()
             unregisterLocale()
