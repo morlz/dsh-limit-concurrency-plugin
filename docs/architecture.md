@@ -3,10 +3,12 @@
 ## Repository layout
 
 - `bundle/` — the `@local/llm-concurrency-limit` DSH Cordis bundle:
-  strict TypeScript sources (`src/`), compiled to `dist/` by `tsc`
-  (`pnpm run build`, run automatically on `pnpm pack`), manifest
-  (`package.json`), patch row (`cordis.patch.yml`), locales, icon, and
-  the plugin's detail document (`bundle/docs/DETAIL.md`).
+  strict TypeScript sources (`src/`), compiled to `dist/` by `tsc`, with
+  the `dsh.client` entry bundled into one self-contained browser script
+  by esbuild (`pnpm run build:client`); `pnpm pack` runs the full build
+  via `prepack`. Manifest (`package.json`), patch row
+  (`cordis.patch.yml`), locales, icon, and the plugin's detail document
+  (`bundle/docs/DETAIL.md`).
 - `memory/` — saved lessons and user preferences, one file per topic.
 - `docs/` — repository-level documentation (this folder).
 - `AGENTS.md` — agent ruleset plus a pointer to `memory/`.
@@ -48,9 +50,11 @@ path: settle, throw, abort, or early consumer close.
   named `ctx.effect` scope, and opts the plugin out of generated Settings
   forms via `settings.configure({ auto: false }, ctx.fiber)`.
   `inject: ['llm', 'configEditor']` declares the required services.
-- `bundle/src/client.ts` — Client entry artifact: mounts the Remote
-  contribution, registers the Client locale dictionary, and injects the
-  `settings.section` page.
+- `bundle/src/client.ts` — Client entry: mounts the Remote contribution,
+  registers the Client locale dictionary, and injects the
+  `settings.section` page. Shipped as one esbuild bundle (the
+  client-modules contract serves each `dsh.client` entry as a single
+  script; `react` is the only runtime external).
 
 ## Scope and lifetime
 

@@ -28,6 +28,13 @@
   (`label: () => t(...)`); mount async resources inside `ctx.effect` and
   return combined disposers. Route all UI text through
   `ctx.locale.register(ns, { en })` + `ctx.locale.bind(ns)`.
+- The `dsh.client` entry is served as ONE self-contained browser bundle:
+  the factory may only `require` baseline externals (`react`); the plugin's
+  own modules and its client locale JSON must be ESM-imported and inlined
+  by a bundler (`esbuild --bundle --format=esm --external:react`) after
+  `tsc`. Raw `tsc` output with relative `require`s never materializes, and
+  `dsh.client.inject` naming the package's own id is a rejected
+  self-request — omit it.
 - `ctx.effect(execute, label)` takes the **callback first** and the label
   second (cordis `fiber.ts`); passing the label string first crashes the
   entry at startup with `runner.execute.call is not a function`.

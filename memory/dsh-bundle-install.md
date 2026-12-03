@@ -12,3 +12,13 @@
   `remove_bundle` → `install_bundle` re-registers the entry cleanly; if the
   live process still reports the old path, restart the Host — the on-disk
   profile state is already correct.
+- `install_bundle` updates the profile's `node_modules`, but a live Host
+  fiber keeps the ESM-cached module namespace; `plugin_manager set_plugin`
+  `enabled: false` → `true` (exact `entryId` from `list_plugins`) restarts
+  the entry and re-imports the new `dist/` without an app restart, and the
+  open browser page follows the client graph through the HMR transport.
+- `Service listService {service}` (Host inspect) only knows Services with
+  build-time typert schema artifacts; a hand-built `TypertRemoteService`
+  (runtime `createTypertRemoteInfo` spec) is a valid Cordis Service that
+  never appears in that catalog — validate through the live client Slot
+  tree and Remote calls instead.
