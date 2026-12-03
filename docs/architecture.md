@@ -42,15 +42,15 @@ path: settle, throw, abort, or early consumer close.
   the plugin's own fiber entry.
 - `bundle/src/lib/client/page.ts` — the Settings → LLM concurrency React
   page: limit form with per-provider rows, client-side validation, save
-  through `ctx.remote.llmConcurrency.saveLimits()`, and a live
+  through the captured `remote.saveLimits()` handle, and a live
   running/queued table from `stats()`. Rendered through the `safety.ts`
   guard so a render error or slow Remote never paints a blank Settings pane.
 - `bundle/src/lib/client/safety.ts` — defensive helpers: `resetScrollAncestor`
-  (the Settings shell keeps its scroll offset across section switches, so the
-  page zeroes the nearest scroller on mount or it can render below the
-  viewport), `withTimeout` (a hung Remote resolves to a visible error instead
-  of a stuck loading state), and `createRenderGuard` (a React error boundary
-  that prints render failures as text).
+  (zeroes the nearest scroll ancestor on mount so the Settings shell's retained
+  scroll offset never parks a short page out of view), `withTimeout` (a hung
+  Remote resolves to a visible error instead of a stuck loading state), and
+  `createRenderGuard` (a React error boundary that prints render failures as
+  text instead of letting the slot renderer swallow them into a blank pane).
 - `bundle/src/index.ts` — `apply()` builds the `createSemaphoreRegistry`
   from volatile config references (read through getters on every route
   access), registers the stream listener and the Remote service inside a
@@ -58,8 +58,10 @@ path: settle, throw, abort, or early consumer close.
   forms via `settings.configure({ auto: false }, ctx.fiber)`.
   `inject: ['llm', 'configEditor']` declares the required services.
 - `bundle/src/client.ts` — Client entry: mounts the Remote contribution,
-  registers the Client locale dictionary, and injects the
-  `settings.section` page. Shipped as one esbuild bundle (the
+  captures the namespace with the inject-free `ctx.get('remote.llmConcurrency')`
+  read (a plugin cannot `inject` a namespace its own effect mounts, and
+  property access would throw), registers the Client locale dictionary, and
+  injects the `settings.section` page. Shipped as one esbuild bundle (the
   client-modules contract serves each `dsh.client` entry as a single
   script; `react` is the only runtime external).
 
