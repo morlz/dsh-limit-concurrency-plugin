@@ -2,14 +2,17 @@
  * Client half of the llm-concurrency-limit bundle: mounts the Remote
  * contribution and registers the plugin's Settings section.
  *
- * The compiled artifact is the browser entry: it registers a lazy factory
- * into the host module table; React and the plugin's own modules come from
- * that table through the factory's `require`.
+ * The compiled artifact is a self-contained browser bundle (esbuild inlines
+ * the plugin's own modules and the client locale JSON); it registers a lazy
+ * factory into the host module table, and only `react` resolves through the
+ * factory's `require` against the shell's baseline module table.
  */
 
 import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type { TypertRemoteContribution, TypertRemoteInfo } from '@deepseek-ai/dsh-typert-protocol'
-import type { LimitsRemote } from './lib/client/page.js'
+import { TYPERT_REMOTE } from './lib/remote-spec.js'
+import { createLimitsPage, type LimitsRemote } from './lib/client/page.js'
+import en from './locale/client.json' with { type: 'json' }
 
 declare const window: {
   __ModuleLoader__: {
@@ -42,10 +45,6 @@ window.__ModuleLoader__.load({
   id: '@local/llm-concurrency-limit',
   factory(require) {
     const React = require('react') as typeof import('react')
-    const { TYPERT_REMOTE } = require('./lib/remote-spec.js') as { TYPERT_REMOTE: TypertRemoteInfo }
-    const { createLimitsPage } = require('./lib/client/page.js') as { createLimitsPage: typeof import('./lib/client/page.js').createLimitsPage }
-    const en = require('./locale/client.json') as Record<string, string>
-
     const LimitsPage = createLimitsPage(React)
 
     return {
@@ -71,3 +70,4 @@ window.__ModuleLoader__.load({
     }
   },
 })
+

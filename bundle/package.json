@@ -1,11 +1,12 @@
 {
   "name": "@local/llm-concurrency-limit",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "Per-provider LLM request concurrency limit for the DeepSeek Harness",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && pnpm run build:client",
+    "build:client": "esbuild src/client.ts --bundle --format=esm --platform=browser --target=es2022 --external:react --outfile=dist/client.js",
     "prepack": "pnpm run build",
     "test": "pnpm run build && node dist/scripts/run-tests.js"
   },
@@ -28,6 +29,7 @@
     "@deepseek-ai/schemastery": "3.19.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
+    "esbuild": "^0.25.0",
     "typescript": "^5.9.0",
     "zod": "4.6.6"
   },
@@ -53,8 +55,7 @@
     },
     "client": {
       "platform": "web",
-      "immediately": true,
-      "inject": ["@local/llm-concurrency-limit"]
+      "immediately": true
     }
   }
 }
