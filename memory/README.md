@@ -1,0 +1,21 @@
+# Saved memory
+
+Durable lessons and user preferences for this repository. One file per topic;
+never delete an existing memory silently — correct it in place and keep the
+history of decisions visible in git.
+
+Add a new file here when the user corrects or instructs you on something
+durable, link it below, and keep `AGENTS.md` pointing at this folder.
+
+## Topics
+
+- [Repository conventions](repo-conventions.md) — language, layout, and
+  documentation-placement rules stated by the user.
+- [DSH bundle installation](dsh-bundle-install.md) — installing local DSH
+  bundles from packed tarballs and the Host module-resolution cache.
+- [Schemastery API](schemastery-api.md) — integer validation with DSH's
+  vendored schemastery version.
+- [Node 26 sandbox testing](node26-sandbox-testing.md) — event-loop
+  starvation in the Windows sandboxed shell and the per-test process runner.
+- [Worktree recovery](worktree-recovery.md) — recovering files reclaimed by
+  the Host `worktrees` service.
