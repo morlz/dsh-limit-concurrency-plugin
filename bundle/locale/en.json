@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "LLM concurrency limit",
-    "description": "Caps concurrent model requests per provider. All sessions and subagents in this process share the configured slots; the rest wait in a FIFO queue until a slot frees.",
-    "detail": "docs/DETAIL.md"
-  }
-}
