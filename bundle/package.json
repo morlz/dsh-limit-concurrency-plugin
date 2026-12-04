@@ -1,6 +1,6 @@
 {
   "name": "@local/llm-concurrency-limit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Per-provider LLM request concurrency limit for the DeepSeek Harness",
   "type": "module",

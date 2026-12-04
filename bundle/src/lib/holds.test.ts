@@ -207,6 +207,68 @@ export const tests: Record<string, TestCase> = {
     assert.equal(registry.stats().mock?.active, 0, 'a disposed session never strands its permit')
   },
 
+  'a wait_agent pause releases the quiet hold and re-holds on resume': async () => {
+    const { registry, tracker, listen } = harness()
+    const started: string[] = []
+    const finished: string[] = []
+    tracker.markStatus('alpha-1', true)
+    await request(listen, 'mock', 'alpha-1')
+    assert.equal(registry.stats().mock?.active, 1, 'the running conversation holds between requests')
+
+    tracker.markStatus('beta-2', true)
+    const subagent = gated('b', started, finished)
+    const subagentReading = (async () => {
+      for await (const chunk of listen(options('mock', 'beta-2'), subagent.next)) void chunk
+    })()
+    await flush()
+    assert.equal(registry.stats().mock?.queued, 1, 'the subagent waits behind the parent hold')
+
+    tracker.markWaiting('alpha-1', true)
+    await settle()
+    assert.deepEqual(started, ['b'], 'the paused conversation releases the slot for its subagent')
+    assert.deepEqual(registry.stats().mock?.holders, ['beta-2'])
+
+    tracker.markWaiting('alpha-1', false)
+    const rehold = request(listen, 'mock', 'alpha-1')
+    tracker.markStatus('beta-2', false)
+    subagent.open()
+    await subagentReading
+    await rehold
+    assert.deepEqual(registry.stats().mock?.holders, ['alpha-1'], 'the resumed conversation re-holds for the rest of its turn')
+    tracker.markStatus('alpha-1', false)
+    assert.equal(registry.stats().mock?.active, 0)
+  },
+
+  'a waiting conversation drains its in-flight stream first': async () => {
+    const { registry, tracker, listen } = harness()
+    const started: string[] = []
+    const finished: string[] = []
+    tracker.markStatus('alpha-1', true)
+
+    const stream = gated('a', started, finished)
+    const reading = (async () => {
+      for await (const chunk of listen(options('mock', 'alpha-1'), stream.next)) void chunk
+    })()
+    tracker.markStatus('beta-2', true)
+    const subagent = gated('b', started, finished)
+    const subagentReading = (async () => {
+      for await (const chunk of listen(options('mock', 'beta-2'), subagent.next)) void chunk
+    })()
+    await flush()
+    assert.deepEqual(started, ['a'])
+
+    tracker.markWaiting('alpha-1', true)
+    assert.equal(registry.stats().mock?.active, 1, 'the hold drains only after the live stream settles')
+    stream.open()
+    await reading
+    await settle()
+    assert.deepEqual(started, ['a', 'b'], 'the freed permit transfers to the longest-waiting conversation')
+    tracker.markStatus('beta-2', false)
+    subagent.open()
+    await subagentReading
+    assert.equal(registry.stats().mock?.active, 0)
+  },
+
   'stats label holders and waiters': async () => {
     const { registry, tracker, listen } = harness()
     const started: string[] = []

@@ -39,6 +39,7 @@ Limits must be integers from 1 to 1000. The UI and volatile-field saves apply li
 ## Behaviour details
 
 - A conversation's permit is taken when iteration of its first model stream begins, so a prepared call that is never consumed does not occupy a slot.
+- A turn paused inside `wait_agent` is not generating: it releases its idle hold so its own subagents can start generating, and the conversation re-holds on its next model request.
 - When a turn ends while one of the conversation's streams is still in flight, the hold drains as soon as that stream settles, then transfers.
 - A call cancelled via its abort signal while queued fails with an abort error instead of waiting forever; a cancelled wait leaves no phantom queue place, and a conversation that still has live streams keeps its hold.
 - A session disposed without going idle (`api-session/removed`) has its quiet holds released.
