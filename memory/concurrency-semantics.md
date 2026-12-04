@@ -20,6 +20,11 @@ evict each other from the provider cache.
   parent's turn usually ends first), so the child acquires the freed permit
   without deadlock; a parent that keeps its turn open ahead of its own child
   is accepted, user-visible behavior.
+- Refinement (2026-12, after live testing): "when it wait for messages from
+  subagents, stop conversation and release slot" — a parent blocked in
+  `wait_agent` is not generating, so its idle hold is released at
+  `tools/pre-execute('wait_agent')` and the conversation re-holds on its
+  next model request (`tools/result` clears the pause).
 - Requests with no session stamp or from never-running sessions (idle
   auxiliary calls) keep plain per-request permits.
 - Session identity comes from `GenerateOptions.sessionId`, "stamped by the

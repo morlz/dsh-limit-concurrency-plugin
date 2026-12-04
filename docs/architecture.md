@@ -39,15 +39,18 @@ belonging to no running conversation keep plain per-request permits.
   first request of a running session reserves the provider permit and later
   concurrent requests of the same session join the same hold (refcounted,
   sharing the leader's grant promise). `markStatus(id, false)` releases
-  quiet holds and drains busy ones; `markGone(id)` covers disposed
-  sessions; failed leader acquires discard the hold so joined streams
-  re-elect a leader instead of deadlocking.
+  quiet holds and drains busy ones; `markWaiting(id, true)` (a turn paused
+  in `wait_agent`) releases quiet holds so the session's own subagents can
+  generate and `markWaiting(id, false)` re-arms the hold for the next
+  request; `markGone(id)` covers disposed sessions; failed leader
+  acquires discard the hold so joined streams re-elect a leader instead
+  of deadlocking.
 - `bundle/src/lib/stream.ts` — thin waterfall bridge: enters the hold
   tracker with the request's provider, session, and abort signal, and runs
   the rest of the waterfall inside the reservation.
 - `bundle/src/lib/host-events.d.ts` — compile-time module augmentation
-  typing the two Host session events (the app's declaring packages are not
-  plugin dependencies).
+  typing the Host session and tool-dispatch events this plugin subscribes
+  to (the app's declaring packages are not plugin dependencies).
 - `bundle/src/lib/remote-spec.ts` — the shared Typert Remote contribution:
   `getLimits`, `saveLimits`, and `stats` endpoints with strict Zod codecs,
   mounted by the Client via `ctx.remote.$mount()`.
@@ -76,7 +79,10 @@ belonging to no running conversation keep plain per-request permits.
 - `bundle/src/index.ts` — `apply()` builds the `createSemaphoreRegistry`
   from volatile config references (read through getters on every route
   access), wraps it in the hold tracker, registers the stream listener, the
-  session lifecycle subscriptions, and the Remote service inside a named
+  session lifecycle subscriptions (`api-session/status`,
+  `api-session/removed`), the `wait_agent` bracket
+  (`tools/pre-execute` → `markWaiting(true)`, `tools/result` →
+  `markWaiting(false)`), and the Remote service inside a named
   `ctx.effect` scope, and opts the plugin out of generated Settings forms
   via `settings.configure({ auto: false }, ctx.fiber)`.
   `inject: ['llm', 'configEditor']` declares the required services.

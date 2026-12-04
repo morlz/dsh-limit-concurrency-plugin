@@ -15,5 +15,9 @@ declare module '@deepseek-ai/cordis' {
     'api-session/status'(sessionId: string, running: boolean): void
     /** A Session left the live Host registry. */
     'api-session/removed'(sessionId: string): void
+    /** A tool call is about to dispatch: name plus the calling agent. */
+    'tools/pre-execute'(exec: { name: string; agent?: { id: string } }, next: () => Promise<unknown>): Promise<unknown>
+    /** A tool call settled with its frozen outcome. */
+    'tools/result'(exec: { name: string; agent?: { id: string } }, result: unknown): void
   }
 }

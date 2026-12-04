@@ -9,7 +9,10 @@
  * and no other conversation interleaves. `api-session/status` (the signal
  * behind the chat's Stop square) ends the hold when the turn concludes,
  * and the permit transfers to the longest-waiting conversation in the
- * FIFO queue. Sessions outside a turn keep plain per-request permits.
+ * FIFO queue. A turn paused inside `wait_agent` (`tools/pre-execute` …
+ * `tools/result`) releases its quiet hold so its own subagents can
+ * generate, then re-holds on its next request. Sessions outside a turn
+ * keep plain per-request permits.
  */
 
 import type { Context, Volatile } from '@deepseek-ai/cordis'
@@ -60,6 +63,15 @@ export function apply(ctx: Context, config: PluginConfig): void {
     // The stop-square signal: a turn's end releases its conversation holds.
     ctx.on('api-session/status', (sessionId: string, running: boolean) => tracker.markStatus(sessionId, running))
     ctx.on('api-session/removed', (sessionId: string) => tracker.markGone(sessionId))
+    // A `wait_agent` pause releases the quiet hold so subagents can run;
+    // the outcome marks the turn active again for its next request.
+    ctx.on('tools/pre-execute', (exec, next) => {
+      if (exec.name === 'wait_agent' && exec.agent !== undefined) tracker.markWaiting(exec.agent.id, true)
+      return next()
+    })
+    ctx.on('tools/result', (exec) => {
+      if (exec.name === 'wait_agent' && exec.agent !== undefined) tracker.markWaiting(exec.agent.id, false)
+    })
     new LlmConcurrencyRemoteService(ctx, registry, config, editor)
     return () => {}
   }, 'llm-concurrency-limit')

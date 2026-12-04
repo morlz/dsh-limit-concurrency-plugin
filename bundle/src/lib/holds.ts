@@ -7,8 +7,10 @@
  * conversations. The Host's `api-session/status` event (the signal behind
  * the Stop square) marks the end of a turn; the permit then drains with
  * the session's in-flight streams and transfers to the longest-waiting
- * conversation. Subagents are ordinary sessions: separate conversations
- * that queue independently.
+ * conversation. A turn paused in `wait_agent` is no longer generating:
+ * `markWaiting(true)` releases its quiet hold so its own subagents can
+ * generate, and the conversation re-holds on its next request. Subagents
+ * are ordinary sessions: separate conversations that queue independently.
  */
 
 import { AbortedError, type ProviderSemaphore } from './semaphore.js'
@@ -45,6 +47,8 @@ export interface ConversationHoldTracker {
   enter(request: HoldRequest): Promise<() => void>
   /** The session's turn started (`true`) or fully concluded (`false`). */
   markStatus(sessionId: string, running: boolean): void
+  /** The session paused in `wait_agent` (`true`) or resumed from it (`false`). */
+  markWaiting(sessionId: string, waiting: boolean): void
   /** The session left the live Host registry; its holds drain. */
   markGone(sessionId: string): void
 }
@@ -82,6 +86,7 @@ const joined = (grant: Promise<void>, signal: AbortSignal | undefined, provider:
  */
 export function createHoldTracker(of: (provider: string) => ProviderSemaphore): ConversationHoldTracker {
   const running = new Set<string>()
+  const waiting = new Set<string>()
   const holds = new Map<string, Map<string, ConversationHold>>()
 
   const detach = (provider: string, sessionId: string, hold: ConversationHold): void => {
@@ -136,7 +141,7 @@ export function createHoldTracker(of: (provider: string) => ProviderSemaphore): 
         }
         return () => leave(provider, sessionId, held)
       }
-      if (!running.has(sessionId)) {
+      if (!running.has(sessionId) || waiting.has(sessionId)) {
         const idleLabel = `${label} idle`
         await of(provider).acquire(signal, idleLabel)
         return () => of(provider).release(idleLabel)
@@ -165,6 +170,7 @@ export function createHoldTracker(of: (provider: string) => ProviderSemaphore): 
   /** End the session's turn: release its quiet holds, drain the busy ones. */
   const idle = (sessionId: string): void => {
     running.delete(sessionId)
+    waiting.delete(sessionId)
     for (const [provider, bySession] of holds) {
       const hold = bySession.get(sessionId)
       if (hold === undefined) continue
@@ -183,11 +189,35 @@ export function createHoldTracker(of: (provider: string) => ProviderSemaphore): 
       return
     }
     running.add(sessionId)
+    waiting.delete(sessionId)
     for (const bySession of holds.values()) {
       const hold = bySession.get(sessionId)
       if (hold !== undefined && !hold.discarded) hold.draining = false
     }
   }
 
-  return { enter, markStatus, markGone: idle }
+  /** Pause (`true`) or resume (`false`) the turn inside `wait_agent`. */
+  const markWaiting = (sessionId: string, isWaiting: boolean): void => {
+    if (!isWaiting) {
+      waiting.delete(sessionId)
+      for (const bySession of holds.values()) {
+        const hold = bySession.get(sessionId)
+        if (hold !== undefined && !hold.discarded) hold.draining = false
+      }
+      return
+    }
+    waiting.add(sessionId)
+    for (const [provider, bySession] of holds) {
+      const hold = bySession.get(sessionId)
+      if (hold === undefined) continue
+      if (hold.discarded) {
+        if (hold.inFlight === 0) detach(provider, sessionId, hold)
+        continue
+      }
+      if (hold.inFlight === 0) forget(provider, sessionId, hold)
+      else hold.draining = true
+    }
+  }
+
+  return { enter, markStatus, markWaiting, markGone: idle }
 }
