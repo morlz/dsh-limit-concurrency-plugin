@@ -22,6 +22,11 @@ This builds (`tsc` + esbuild) and runs `node dist/scripts/run-tests.js`.
 - `bundle/src/lib/stream.test.ts` — waterfall bridge behavior: permit taken
   on first iteration, released on completion, early close, and mid-stream
   throws, plus the ten-callers/four-slots scenario.
+- `bundle/src/lib/remote.test.ts` — Host save path: the service saves through
+  the loader entry captured at construction (the Gateway's extension makes
+  `this.ctx` the caller's, so call-time ctx reads would target the wrong
+  plugin), `apply()` hands the service the plugin fiber entry, and a missing
+  entry refuses the save without editing.
 
 Each suite module exports a named `tests` object and, via
 `bundle/src/lib/test-runner.ts`, supports
