@@ -57,8 +57,11 @@ belonging to no running conversation keep plain per-request permits.
 - `bundle/src/lib/remote.ts` — Host service (`llmConcurrency`) implementing
   the Remote methods (prototype carries the protocol's frozen version-1
   method marker; Node 26 parses no decorators): reads volatile config
-  references and persists edits through the `configEditor` service against
-  the plugin's own fiber entry.
+  references and persists edits through the `configEditor` service. The
+  plugin's loader entry is captured at construction and passed in from
+  `apply()`: a Gateway-extended service instance carries the caller's
+  context, so reading `this.ctx.fiber.entry` at call time would name the
+  wrong entry and save into another plugin's configuration.
 - `bundle/src/lib/client/page.ts` — the Settings → LLM concurrency React
   page: limit form with per-provider rows, client-side validation, save
   through the captured `remote.saveLimits()` handle, and a live table of
