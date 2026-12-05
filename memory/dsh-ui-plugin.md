@@ -51,6 +51,16 @@
   Loader commits new values into the running references (read via
   `config.field.get()`) without restarting the plugin, so limits apply live
   while runtime state (active permits, queue order) survives.
+- Capture the plugin's loader entry **at construction** for config saves:
+  a Cordis `Service` instance reached through the Gateway is extended with
+  the **caller's** ctx (the service tracker's `property: 'ctx'`), so
+  `this.ctx.fiber.entry` inside a Remote method names the *Gateway's* entry
+  — `configEditor.edit` then writes this plugin's config under the wrong id
+  (observed: a `typert-gateway` patch row), the Loader's volatile commit
+  finds no volatile references on that entry and no-ops silently
+  (`!refs.length → return true`), and the running plugin keeps stale limits
+  while the file and the UI disagree. Pass `ctx.fiber.entry` from `apply()`
+  into the service constructor and use the captured field in the save path.
 - The Settings shell keeps its `.options` scroll offset across section
   switches (`SettingsRoot.tsx` renders `{ only: active }` into the same
   scroller; no `scrollTop` reset). Defensive plugin-side fix: on mount,

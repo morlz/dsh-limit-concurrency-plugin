@@ -72,7 +72,10 @@ export function apply(ctx: Context, config: PluginConfig): void {
     ctx.on('tools/result', (exec) => {
       if (exec.name === 'wait_agent' && exec.agent !== undefined) tracker.markWaiting(exec.agent.id, false)
     })
-    new LlmConcurrencyRemoteService(ctx, registry, config, editor)
+    // The entry is captured here, where ctx is this plugin's fiber context:
+    // remote calls may arrive on a Gateway-extended instance whose ctx
+    // belongs to the caller (see lib/remote.ts).
+    new LlmConcurrencyRemoteService(ctx, registry, config, editor, ctx.fiber.entry)
     return () => {}
   }, 'llm-concurrency-limit')
   // The plugin ships its own Settings page, so opt out of generated forms.

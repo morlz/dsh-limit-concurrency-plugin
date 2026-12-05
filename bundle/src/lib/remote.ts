@@ -46,17 +46,27 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
   private readonly registry: SemaphoreRegistry
   private readonly config: { defaultLimit: Volatile<number>; providers: Volatile<Readonly<Record<string, number>>> }
   private readonly editor: ConfigEditor
+  /**
+   * This plugin's own loader entry, captured at construction. A remote
+   * service instance reached through the Gateway is extended with the
+   * caller's context, so reading `this.ctx.fiber.entry` at call time would
+   * name the Gateway's entry and save the limits into the wrong plugin's
+   * configuration; the captured entry is always this plugin's.
+   */
+  private readonly entry: Entry | undefined
 
   constructor(
     ctx: Context,
     registry: SemaphoreRegistry,
     config: { defaultLimit: Volatile<number>; providers: Volatile<Readonly<Record<string, number>>> },
     editor: ConfigEditor,
+    entry: Entry | undefined,
   ) {
     super(ctx, 'llmConcurrency')
     this.registry = registry
     this.config = config
     this.editor = editor
+    this.entry = entry
   }
 
   /**
@@ -78,7 +88,7 @@ export class LlmConcurrencyRemoteService extends TypertRemoteService {
    * @returns confirmation that the limits were saved.
    */
   async saveLimits(input: LimitsSnapshot): Promise<{ saved: true }> {
-    const entry: Entry | undefined = this.ctx.fiber.entry
+    const entry: Entry | undefined = this.entry
     if (entry === undefined) {
       throw new Error('llm-concurrency-limit: configuration cannot be saved in this profile')
     }
