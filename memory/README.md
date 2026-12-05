@@ -18,6 +18,8 @@ durable, link it below, and keep `AGENTS.md` pointing at this folder.
   bundles from packed tarballs and the Host module-resolution cache.
 - [DSH UI plugin pattern](dsh-ui-plugin.md) — Client halves, Typert Remote
   services, settings pages, and volatile config.
+- [React event lifetime](react-event-lifetime.md) — why UI handlers must
+  capture DOM values synchronously and never read the event inside updaters.
 - [TypeScript source policy](typescript-source.md) — strict TS sources,
   compiled `dist/`, and why bundles must ship compiled JS.
 - [Schemastery API](schemastery-api.md) — integer validation with DSH's

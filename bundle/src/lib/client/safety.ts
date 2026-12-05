@@ -46,10 +46,14 @@ export async function withTimeout<T>(pending: Promise<T>, ms: number = REMOTE_TI
   }
 }
 
-/** Rendered state of the guard: the last caught failure, if any. */
+/** Rendered state of the guard: the last caught failure and its stack, if any. */
 interface GuardState {
   failure: string | undefined
+  detail: string | undefined
 }
+
+/** Stack lines the failure pane shows below the message (header plus frames). */
+const STACK_LINE_LIMIT = 7
 
 /**
  * Build a React error boundary that paints render failures as visible text.
@@ -60,18 +64,35 @@ export function createRenderGuard(React: typeof import('react')): ComponentType<
   const { createElement: h } = React
 
   class RenderGuard extends React.Component<{ readonly children?: ReactNode }, GuardState> {
-    public override state: GuardState = { failure: undefined }
+    public override state: GuardState = { failure: undefined, detail: undefined }
 
     public static getDerivedStateFromError(error: unknown): GuardState {
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
-      return { failure: message }
+      // Keep the throwing frames visible in the pane: the Settings shell gives
+      // no DevTools access, so the pane is the only place a failure can be read.
+      const detail = error instanceof Error && typeof error.stack === 'string'
+        ? error.stack.split('\n').slice(0, STACK_LINE_LIMIT).join('\n')
+        : undefined
+      return { failure: message, detail }
+    }
+
+    public override componentDidCatch(error: unknown): void {
+      console.error('llm-concurrency-limit settings page render failed', error)
     }
 
     public override render(): ReactNode {
       if (this.state.failure !== undefined) {
-        return h('div', {
-          style: { fontSize: 14, lineHeight: 1.5, color: 'var(--dsw-alias-state-error-primary)' },
-        }, `LLM concurrency page failed to render: ${this.state.failure}`)
+        return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+          h('p', {
+            style: { fontSize: 14, lineHeight: 1.5, color: 'var(--dsw-alias-state-error-primary)', margin: 0 },
+          }, `LLM concurrency page failed to render: ${this.state.failure}`),
+          this.state.detail !== undefined && h('pre', {
+            style: {
+              fontSize: 12, lineHeight: 1.5, margin: 0, whiteSpace: 'pre-wrap',
+              color: 'var(--dsw-alias-label-secondary)',
+            },
+          }, this.state.detail),
+        )
       }
       return this.props.children ?? null
     }
