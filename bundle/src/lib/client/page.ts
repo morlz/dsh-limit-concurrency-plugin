@@ -188,6 +188,10 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
       return h('div', { ref: rootRef, style: styles.page }, h('p', { style: styles.text }, t('loading')))
     }
 
+    // The load-failure branch renders the form shell without data; until
+    // limits load, editing controls stay disabled instead of inert.
+    const editable = limits !== undefined
+
     return h('div', { ref: rootRef, style: styles.page },
       h('h2', { style: styles.heading }, t('section-title')),
       h('p', { style: styles.text }, t('page-description')),
@@ -199,7 +203,14 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
             type: 'number', min: 1, max: 1000, step: 1,
             style: { ...styles.input, ...styles.numberInput },
             value: limits?.defaultLimit ?? '',
-            onChange: (event: FormEvent<HTMLInputElement>) => setLimits(prev => ({ ...prev!, defaultLimit: event.currentTarget.value })),
+            disabled: !editable,
+            // Capture the raw value synchronously: React nulls `currentTarget`
+            // as soon as the listener returns, and a state updater may run in
+            // a later render pass where the event is already released.
+            onChange: (event: FormEvent<HTMLInputElement>) => {
+              const next = event.currentTarget.value
+              setLimits(prev => (prev === undefined ? prev : { ...prev, defaultLimit: next }))
+            },
           }),
         ),
         h('span', { style: styles.text }, t('providers')),
@@ -210,34 +221,44 @@ export function createLimitsPage(React: typeof import('react')): FC<{ t: Transla
             value: provider,
             placeholder: t('providerId'),
             'aria-label': t('providerId'),
-            onChange: (event: FormEvent<HTMLInputElement>) => setProviderRow(index, { provider: event.currentTarget.value }),
+            disabled: !editable,
+            onChange: (event: FormEvent<HTMLInputElement>) => {
+              const next = event.currentTarget.value
+              setProviderRow(index, { provider: next })
+            },
           }),
           h('input', {
             type: 'number', min: 1, max: 1000, step: 1,
             style: { ...styles.input, ...styles.numberInput },
             value: value,
             'aria-label': t('defaultLimit'),
-            onChange: (event: FormEvent<HTMLInputElement>) => setProviderRow(index, { limit: event.currentTarget.value }),
+            disabled: !editable,
+            onChange: (event: FormEvent<HTMLInputElement>) => {
+              const next = event.currentTarget.value
+              setProviderRow(index, { limit: next })
+            },
           }),
           h('button', {
             type: 'button',
             style: styles.button,
+            disabled: !editable,
             'aria-label': t('removeProvider'),
-            onClick: () => setLimits(prev => ({ ...prev!, providers: prev!.providers.filter((_, i) => i !== index) })),
+            onClick: () => setLimits(prev => (prev === undefined ? prev : { ...prev, providers: prev.providers.filter((_, i) => i !== index) })),
           }, '×'),
         )),
         h('div', { style: styles.row },
           h('button', {
             type: 'button',
             style: styles.button,
-            onClick: () => setLimits(prev => ({ ...prev!, providers: [...prev!.providers, ['', '']] })),
+            disabled: !editable,
+            onClick: () => setLimits(prev => (prev === undefined ? prev : { ...prev, providers: [...prev.providers, ['', '']] })),
           }, t('addProvider')),
         ),
         h('div', { style: styles.row },
           h('button', {
             type: 'button',
             style: { ...styles.button, ...styles.primary },
-            disabled: saving,
+            disabled: saving || !editable,
             onClick: () => void save(),
           }, saving ? t('saving') : t('save')),
           status === 'saved' && h('span', { style: { ...styles.status, ...styles.success } }, t('saved')),

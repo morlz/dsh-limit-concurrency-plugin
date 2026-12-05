@@ -64,13 +64,17 @@ belonging to no running conversation keep plain per-request permits.
   through the captured `remote.saveLimits()` handle, and a live table of
   held permits, queue depth, and holding/waiting conversation labels from
   `stats()`. Rendered through the `safety.ts` guard so a render error or
-  slow Remote never paints a blank Settings pane.
+  slow Remote never paints a blank Settings pane. Input handlers capture
+  DOM values synchronously into locals: React releases
+  `event.currentTarget` when the listener returns, so an updater closure
+  that reads the event would crash on its next render pass.
 - `bundle/src/lib/client/safety.ts` — defensive helpers: `resetScrollAncestor`
   (zeroes the nearest scroll ancestor on mount so the Settings shell's retained
   scroll offset never parks a short page out of view), `withTimeout` (a hung
   Remote resolves to a visible error instead of a stuck loading state), and
-  `createRenderGuard` (a React error boundary that prints render failures as
-  text instead of letting the slot renderer swallow them into a blank pane).
+  `createRenderGuard` (a React error boundary that prints render failures
+  and their stack frames as text instead of letting the slot renderer
+  swallow them into a blank pane).
 - `bundle/src/lib/test-runner.ts` — one child process per assertion case:
   the parent imports suites only to enumerate names; the `--only` child
   runs the chosen case, fails on a rejected case, and fails on a case that
